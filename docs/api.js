@@ -44,7 +44,7 @@ async function carregar() {
   });
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
-  S.canHol = !!s.canHol;
+  S.canHol = !!s.canHol; S.notifs = s.notifs || [];
   S.meets = s.meetings; S.sugs = s.suggestions || [];
   S.files = s.files.map(f => ({ id: f.id, name: f.name, kb: f.kb, by: f.by || "—", kind: KIND[f.kind] || f.kind, hol: f.holyrics, mid: f.mid, off: false }));
   await Promise.all(S.files.map(async f => { try { f.off = !!(await idbGet(f.id)); } catch (e) {} }));
@@ -278,7 +278,7 @@ async function toHol(id) { try { await call("file.holyrics", { id }); await carr
 // ---------- Início do app ----------
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !token || !me) return;
-  carregar().then(() => { if (tab === "inicio") R(); }).catch(() => {});
+  carregar().then(() => { if (tab === "inicio" || tab === "avisos") R(); else atualizaBadge(); }).catch(() => {});
 });
 (async () => {
   if (!token) { R(); }

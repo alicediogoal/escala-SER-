@@ -63,6 +63,14 @@ nav button.on{color:var(--au);font-weight:600}
 .hero img{display:block;margin:-34px auto -38px;width:min(72vw,280px);height:auto;mix-blend-mode:lighten;-webkit-mask-image:radial-gradient(circle,#000 46%,transparent 69%);mask-image:radial-gradient(circle,#000 46%,transparent 69%)}
 header .who{justify-content:flex-start;gap:12px}
 .emb{width:64px;height:auto;mix-blend-mode:lighten;-webkit-mask-image:radial-gradient(ellipse,#000 52%,transparent 74%);mask-image:radial-gradient(ellipse,#000 52%,transparent 74%)}
+.bell{margin-left:auto;position:relative;background:transparent;border:0;color:#fff;min-width:44px;min-height:44px;padding:8px;cursor:pointer}
+.badge{position:absolute;top:2px;right:0;background:#DC2626;color:#fff;border-radius:999px;font:700 11px Inter,sans-serif;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 5px}
+.badge[hidden]{display:none}
+.aviso{background:var(--sf);border:1px solid var(--bd);border-left:4px solid var(--au);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.aviso.alerta{border-left-color:#DC2626}.aviso.info{border-left-color:var(--ok)}.aviso.lido{opacity:.7}
+.aviso h4{margin:0 0 2px;font:700 15px "Plus Jakarta Sans",Inter,sans-serif}
+.aviso p{margin:0 0 8px;font-size:14px}
+.aviso .acts{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -140,12 +148,34 @@ function savePerfil(){const n=pn.value.trim();if(!n)return alert("Informe o nome
 function niver(){const t=new Date();t.setHours(0,0,0,0);const l=S.members.filter(m=>m.birth).map(m=>{const[,mo,d]=m.birth.split("-").map(Number);let n=new Date(t.getFullYear(),mo-1,d);if(n<t)n=new Date(t.getFullYear()+1,mo-1,d);return{m,n,dias:Math.round((n-t)/864e5)}}).filter(x=>x.dias<=30).sort((a,b)=>a.dias-b.dias);return `<h3>Aniversariantes dos próximos 30 dias</h3>`+(l.length?`<div class="card">`+l.map(x=>`<div class="row"><span>${esc(x.m.name)}</span><span class="muted">${x.dias===0?"Hoje":x.n.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})}</span></div>`).join("")+`</div>`:`<div class="card muted">Nenhum aniversário nos próximos 30 dias.</div>`)}
 function shell(){
   const tabs=[["inicio","Início"],["escala","Escala"],["datas","Datas"],["arquivos","Arquivos"],["reunioes","Reuniões"],["mais","Mais"]];
-  const v={inicio:vInicio,escala:vEscala,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,mais:vMais}[tab]();
-  return `<header><div class="who"><img class="emb" src="emblema.jpg" alt="" width="60" height="45"><div><h1>Ser</h1><p>${esc(me.name)} · ${ROLES[me.role]}</p></div></div></header>
+  const v={avisos:vAvisos,inicio:vInicio,escala:vEscala,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,mais:vMais}[tab]();
+  const nl=naoLidas().length;
+  return `<header><div class="who"><img class="emb" src="emblema.jpg" alt="" width="60" height="45"><div><h1>Ser</h1><p>${esc(me.name)} · ${ROLES[me.role]}</p></div><button class="bell" onclick="go('avisos')" aria-label="Avisos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" ${nl?"":"hidden"}>${nl}</span></button></div></header>
   <main>${v}</main>
   <nav>${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</nav>`;
 }
 function go(t){tab=t;R();window.scrollTo(0,0)}
+// ---- avisos dentro do app: escala e falta de pessoas ----
+const vistosGet=()=>{try{return JSON.parse(localStorage.getItem("ser_vistos")||"[]")}catch(e){return[]}};
+const naoLidas=()=>{const v=vistosGet();return(S.notifs||[]).filter(n=>!v.includes(n.id))};
+function marcaLidos(ids){const v=vistosGet();ids.forEach(i=>{if(!v.includes(i))v.push(i)});try{localStorage.setItem("ser_vistos",JSON.stringify(v.slice(-200)))}catch(e){}}
+function atualizaBadge(){const b=document.getElementById("badge");if(!b)return;const n=naoLidas().length;b.textContent=n;b.hidden=!n}
+function cardAviso(n,lido){
+  const acao=n.type==="escala"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
+    :n.act==="disp"?`<button class="btn sm gold" onclick="irDatas('${n.date}')">Marcar disponibilidade</button>`
+    :canEdit()?`<button class="btn sm" onclick="irEscala('${n.date}')">Montar escala</button>`:"";
+  return `<div class="aviso ${n.level}${lido?" lido":""}"><h4>${esc(n.title)}</h4><p>${esc(n.text)}</p><div class="acts">${acao}${lido?"":`<button class="btn sm ghost" onclick="dispensar('${n.id}')">Dispensar</button>`}</div></div>`;
+}
+function irEscala(d){day=d;go("escala")}
+function irDatas(d){mesSel=mesDe(d);go("datas")}
+function dispensar(id){marcaLidos([id]);R()}
+function avisosTopo(){const n=naoLidas();if(!n.length)return"";return n.slice(0,3).map(x=>cardAviso(x,false)).join("")+(n.length>3?`<button class="btn ghost block" style="margin-bottom:14px" onclick="go('avisos')">Ver todos os avisos (${n.length})</button>`:"")}
+function vAvisos(){
+  const l=S.notifs||[],v=vistosGet();
+  const h=`<h2>Avisos</h2>`+(l.length?l.map(n=>cardAviso(n,v.includes(n.id))).join(""):`<div class="card muted">Nenhum aviso por enquanto. Quando você for escalado, ou faltar gente para a próxima data, aparece aqui.</div>`);
+  marcaLidos(l.map(n=>n.id));
+  return h;
+}
 // ---- datas separadas por mês ----
 let mesSel="";
 const NM=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -168,7 +198,7 @@ function setDay(d){day=d;R()}
 function frase(){return `<div style="width:40px;height:3px;background:var(--au);margin:30px auto 14px"></div><p class="hd" style="text-align:center;margin:0 12px;font-size:17px;font-weight:600">Servir é a nossa forma de parecer com Jesus.</p><p class="muted" style="text-align:center;margin:4px 0 0">Lucas 22:27</p>`}
 function vInicio(){
   const k=days.find(d=>S.pub[d]&&Object.keys(S.scale[d]||{}).length);
-  let h=`<h2>Próxima escala</h2>`;
+  let h=avisosTopo()+`<h2>Próxima escala</h2>`;
   if(!k)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div><button class="btn ghost block" onclick="go('datas')">Informar minha disponibilidade</button>`+frase();
   const sc=S.scale[k],mine=CARGOS.filter((c,i)=>sc[i]===me.id).map(c=>c[0]);
   h+=`<div class="card" style="border-top:4px solid var(--au)"><div class="hd" style="font-size:20px;font-weight:800;margin-bottom:6px">${fmt(k)}</div>`+(mine.length?`<p style="margin:0 0 6px"><span class="tag">Você serve</span> ${mine.join(", ")}</p>`:`<p class="muted" style="margin:0 0 6px">Você não está nesta escala.</p>`);
