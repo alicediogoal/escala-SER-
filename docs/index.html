@@ -17,8 +17,8 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1220;--sf:#131D33;--bd:#25314D;--tx:#E2E8F0;--mu:#94A3B8;--pr:#0F172A;--okbg:#064E3B;--erbg:#4C1D1D;--er:#FCA5A5;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0B1220;--sf:#131D33;--bd:#25314D;--tx:#E2E8F0;--mu:#94A3B8;--pr:#0F172A;--okbg:#064E3B;--erbg:#4C1D1D;--er:#FCA5A5;color-scheme:dark}
 *,*:before,*:after{box-sizing:inherit}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--tx);font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:#0F172A}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--tx);font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-text-size-adjust:100%}
 h1,h2,h3,.hd{font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif}
 header{background:var(--pr);color:#fff;padding:18px 18px 16px}
 header h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.5px}
@@ -71,6 +71,10 @@ header .who{justify-content:flex-start;gap:12px}
 .aviso h4{margin:0 0 2px;font:700 15px "Plus Jakarta Sans",Inter,sans-serif}
 .aviso p{margin:0 0 8px;font-size:14px}
 .aviso .acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts2{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.barra{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:8;background:#0F172A;color:#fff;border-top:2px solid var(--au);padding:10px 14px;display:flex;gap:10px;align-items:center;font-size:14px}
+.barra span{flex:1}
+.day[disabled]{opacity:.6}
 </style>
 </head>
 <body>
@@ -89,21 +93,26 @@ try{S=JSON.parse(localStorage.getItem("ser")||"null")}catch(e){}
 S=S||seed();
 try{const id=localStorage.getItem("ser_me");me=S.members.find(m=>String(m.id)===id)||null}catch(e){}
 const save=()=>{try{localStorage.setItem("ser",JSON.stringify(S))}catch(e){}};
+const hojeL=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-S.extra=S.extra||[];
+S.extra=S.extra||[];S.funcs=S.funcs||{};
 let days=[];
 const holiday=k=>({"12-25":"Natal","01-01":"Ano Novo"}[k.slice(5)]||"");
 const evTitle=k=>{const e=S.extra.find(x=>x.date===k);return e?e.title:holiday(k)};
 function buildDays(){const s=new Set(),d=new Date();d.setHours(12,0,0,0);const t0=d.toISOString().slice(0,10);for(let i=0;i<150;i++){const x=new Date(d);x.setDate(d.getDate()+i);const k=x.toISOString().slice(0,10);if(x.getDay()===0||x.getDay()===3||holiday(k))s.add(k)}S.extra.forEach(e=>{if(e.date>=t0)s.add(e.date)});days=[...s].sort();if(!days.includes(day))day=days[0]}
-const fmt=k=>{const t=evTitle(k);return new Date(k+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})+(t?" · "+t:"")};
+const fmtTxt=k=>{const t=evTitle(k);return new Date(k+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"short"})+(t?" · "+t:"")};
+const fmt=k=>esc(fmtTxt(k));
+// funções que cada data precisa: S.funcs[d] = "" (todas) | "nenhum" (sem culto) | "Projeção,Story,..."
+const semCulto=d=>(S.funcs||{})[d]==="nenhum";
+const precisa=d=>{const f=(S.funcs||{})[d]||"";if(f==="nenhum")return[];const l=f.split(",");const ix=CARGOS.map((c,i)=>i).filter(i=>l.includes(CARGOS[i][0]));return ix.length?ix:CARGOS.map((c,i)=>i)};
 const wa=(p,t)=>"https://wa.me/"+(p?"55"+p:"")+"?text="+encodeURIComponent(t);
-const ROLES={admin:"ADM",pastor:"Pastor",lider:"Líder",member:"Membro"};
+const ROLES={admin:"ADM",pastor:"Pastor",lider:"Líder",member:"Membro",inativo:"Desativado"};
 let reg="";
 const isAdm=()=>me&&me.role==="admin";
 const canEdit=()=>me&&(me.role==="admin"||me.role==="lider");
 const canSee=()=>me&&me.role!=="member";
-const eligible=(m,d)=>S.members.filter(x=>x.min.includes(m)&&(S.avail[x.id]||[]).includes(d));
-const openSlots=()=>{let n=0;days.forEach(d=>CARGOS.forEach(([c,m],i)=>{if(!eligible(m,d).length&&!((S.scale[d]||{})[i]))n++}));return n};
+const eligible=(m,d)=>S.members.filter(x=>x.role!=="inativo"&&x.min.includes(m)&&(S.avail[x.id]||[]).includes(d));
+const openSlots=()=>{let n=0;days.forEach(d=>precisa(d).forEach(i=>{if(!eligible(CARGOS[i][1],d).length&&!((S.scale[d]||{})[i]))n++}));return n};
 
 function R(){
   buildDays();document.getElementById("app").innerHTML=me?shell():login();
@@ -134,7 +143,7 @@ ${Object.entries(MIN).map(([k,v])=>`<div class="chk"><input type="checkbox" clas
 <div class="chk"><input id="rc" type="checkbox"><label for="rc">Aceito receber lembretes de escala e avisos por e-mail.</label></div>
 ${err?`<p style="color:var(--er)">${err}</p>`:""}
 <button class="btn block" onclick="doReg()">Criar cadastro</button><button class="btn ghost block" style="margin-top:8px" onclick="reg='';err='';R()">Voltar</button></main></div>`}
-function doReg(){const n=rn.value.trim(),m=[...document.querySelectorAll(".rm:checked")].map(x=>x.value);if(!n||!m.length){err="Informe seu nome e ao menos um ministério.";return R()}if(!rb.value||rb.value>new Date().toISOString().slice(0,10)||rb.value<"1900-01-01"){err="Informe uma data de nascimento válida.";return R()}if(!/^\S+@\S+\.\S+$/.test(re.value.trim())){err="Informe um e-mail válido.";return R()}if(!rc.checked){err="Para usar o Ser, aceite receber as mensagens no WhatsApp.";return R()}const u={id:S.nid++,name:n,phone:reg,birth:rb.value,email:re.value.trim(),role:"member",min:m,optin:true};S.members.push(u);save();me=u;try{localStorage.setItem("ser_me",u.id)}catch(e){}reg="";err="";tab="inicio";R()}
+function doReg(){const n=rn.value.trim(),m=[...document.querySelectorAll(".rm:checked")].map(x=>x.value);if(!n||!m.length){err="Informe seu nome e ao menos um ministério.";return R()}if(!rb.value||rb.value>hojeL()||rb.value<"1900-01-01"){err="Informe uma data de nascimento válida.";return R()}if(!/^\S+@\S+\.\S+$/.test(re.value.trim())){err="Informe um e-mail válido.";return R()}if(!rc.checked){err="Para usar o Ser, aceite receber as mensagens no WhatsApp.";return R()}const u={id:S.nid++,name:n,phone:reg,birth:rb.value,email:re.value.trim(),role:"member",min:m,optin:true};S.members.push(u);save();me=u;try{localStorage.setItem("ser_me",u.id)}catch(e){}reg="";err="";tab="inicio";R()}
 function setRole(id,r){const m=S.members.find(x=>x.id===id);if(m){m.role=r;save();R()}}
 function minEd(m){return `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">${Object.entries(MIN).map(([k,v])=>`<label class="muted" style="display:flex;gap:5px;align-items:center"><input type="checkbox" style="width:20px;height:20px;min-height:0;margin:0" ${m.min.includes(k)?"checked":""} onchange="setMin(${m.id},'${k}',this.checked)">${v}</label>`).join("")}</div>`}
 function setMin(id,k,on){const m=S.members.find(x=>x.id===id);if(!m)return;const s=new Set(m.min);on?s.add(k):s.delete(k);if(!s.size){alert("A pessoa precisa ter ao menos um ministério.");return R()}m.min=[...s];save();R()}
@@ -170,6 +179,7 @@ function marcaLidos(ids){
 function atualizaBadge(){const b=document.getElementById("badge");if(!b)return;const n=naoLidas().length;b.textContent=n;b.hidden=!n}
 function cardAviso(n,lido){
   const acao=n.type==="escala"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
+    :n.type==="reuniao"?`<button class="btn sm" onclick="go('reunioes')">Ver reuniões</button>`
     :n.act==="disp"?`<button class="btn sm gold" onclick="irDatas('${n.date}')">Marcar disponibilidade</button>`
     :canEdit()?`<button class="btn sm" onclick="irEscala('${n.date}')">Montar escala</button>`:"";
   return `<div class="aviso ${n.level}${lido?" lido":""}"><h4>${esc(n.title)}</h4><p>${esc(n.text)}</p><div class="acts">${acao}${lido?"":`<button class="btn sm ghost" onclick="dispensar('${n.id}')">Dispensar</button>`}</div></div>`;
@@ -191,6 +201,36 @@ function vRegistro(){
 }
 function irEscala(d){day=d;go("escala")}
 function irDatas(d){mesSel=mesDe(d);go("datas")}
+// ---- escala: agenda, compartilhar, "não vou poder ir" ----
+const meusCargos=d=>precisa(d).concat(CARGOS.map((c,i)=>i)).filter((i,k,a)=>a.indexOf(i)===k).filter(i=>(S.scale[d]||{})[i]===me.id).map(i=>CARGOS[i][0]);
+function textoEscala(d){const sc=S.scale[d]||{};return `Escala do Ser: ${fmtTxt(d)}\n`+precisa(d).map(i=>{const m=S.members.find(x=>x.id===sc[i]);return `${CARGOS[i][0]}: ${m?m.name:"—"}`}).join("\n")+(S.notes[d]?`\nObservação do líder: ${S.notes[d]}`:"")+"\n\n“Aquele que quer ser o maior, seja o que serve.”"}
+function botoesEscala(d){
+  const eu=meusCargos(d),futuro=d>=hojeL();
+  return `<div class="acts2">${eu.length&&futuro?`<button class="btn sm gold" onclick="agenda('${d}')">Adicionar à agenda</button>`:""}<button class="btn sm ghost" onclick="compartilhar('${d}')">Compartilhar escala</button>${eu.length&&futuro?`<button class="btn sm ghost" onclick="naoPosso('${d}')">Não vou poder ir</button>`:""}</div>`;
+}
+function agenda(d){
+  const eu=meusCargos(d).join(", "),t=evTitle(d),obs=S.notes[d]||"";
+  const titulo=`Ser: ${eu}${t?" · "+t:""}`,desc=(obs?"Observação do líder: "+obs+"\n":"")+"Escala do Ser";
+  const a=d.replace(/-/g,""),x=new Date(d+"T12:00:00");x.setDate(x.getDate()+1);const b=x.getFullYear()+String(x.getMonth()+1).padStart(2,"0")+String(x.getDate()).padStart(2,"0");
+  const g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(titulo)}&dates=${a}/${b}&details=${encodeURIComponent(desc)}`;
+  const e=s=>s.replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g,"\\n");
+  const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Ser//Escala//PT","BEGIN:VEVENT","UID:ser-"+d+"-"+me.id+"@ser","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z","DTSTART;VALUE=DATE:"+a,"DTEND;VALUE=DATE:"+b,"SUMMARY:"+e(titulo),"DESCRIPTION:"+e(desc),"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+e(titulo),"TRIGGER:-PT6H","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
+  barra(`Adicionar ${esc(fmtTxt(d))} na agenda:`,[["Google Agenda",()=>window.open(g,"_blank")],["Agenda do celular",()=>abrirIcs(ics,"escala-"+d+".ics")]]);
+}
+function abrirIcs(ics,nome){
+  if(/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)){   // iPhone: pelo menu Compartilhar (não tira a pessoa do app)
+    const f=new File([ics],nome,{type:"text/calendar"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}
+    return alert("Este iPhone não abriu o arquivo da agenda. Use a opção Google Agenda.");
+  }
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function compartilhar(d){const t=textoEscala(d);if(navigator.share)navigator.share({text:t}).catch(()=>{});else window.open(wa("",t),"_blank")}
+// barra de escolha no rodapé (some ao tocar)
+let BARRA=[];
+function barra(txt,opcoes){fechaBarra();BARRA=opcoes;document.body.insertAdjacentHTML("beforeend",`<div class="barra" id="barra" role="dialog"><span>${txt}</span>${opcoes.map((o,i)=>`<button class="btn sm ${i?"ghost":"gold"}" style="${i?"color:#fff;border-color:#475569":""}" onclick="usaBarra(${i})">${esc(o[0])}</button>`).join("")}<button class="btn sm ghost" style="color:#fff;border-color:#475569" onclick="fechaBarra()" aria-label="Fechar">✕</button></div>`)}
+function usaBarra(i){const o=BARRA[i];fechaBarra();if(o)o[1]()}
+function fechaBarra(){const b=document.getElementById("barra");if(b)b.remove()}
 function dispensar(id){marcaLidos([id]);R()}
 function avisosTopo(){const n=naoLidas();if(!n.length)return"";return n.slice(0,3).map(x=>cardAviso(x,false)).join("")+(n.length>3?`<button class="btn ghost block" style="margin-bottom:14px" onclick="go('avisos')">Ver todos os avisos (${n.length})</button>`:"")}
 function vAvisos(){
@@ -220,34 +260,36 @@ function chips(){
 function setDay(d){day=d;R()}
 function frase(){return `<div style="width:40px;height:3px;background:var(--au);margin:30px auto 14px"></div><p class="hd" style="text-align:center;margin:0 12px;font-size:17px;font-weight:600">Servir é a nossa forma de parecer com Jesus.</p><p class="muted" style="text-align:center;margin:4px 0 0">Lucas 22:27</p>`}
 function vInicio(){
-  const k=days.find(d=>S.pub[d]&&Object.keys(S.scale[d]||{}).length);
-  let h=pushConvite()+avisosTopo()+`<h2>Próxima escala</h2>`;
+  const k=days.find(d=>S.pub[d]&&!semCulto(d)&&Object.keys(S.scale[d]||{}).length);
+  let h=cardNovaVersao()+cardInstalar(true)+pushConvite()+avisosTopo()+`<h2>Próxima escala</h2>`;
   if(!k)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div><button class="btn ghost block" onclick="go('datas')">Informar minha disponibilidade</button>`+frase();
   const sc=S.scale[k],mine=CARGOS.filter((c,i)=>sc[i]===me.id).map(c=>c[0]);
   h+=`<div class="card" style="border-top:4px solid var(--au)"><div class="hd" style="font-size:20px;font-weight:800;margin-bottom:6px">${fmt(k)}</div>`+(mine.length?`<p style="margin:0 0 6px"><span class="tag">Você serve</span> ${mine.join(", ")}</p>`:`<p class="muted" style="margin:0 0 6px">Você não está nesta escala.</p>`);
-  h+=CARGOS.map(([c],i)=>{const m=S.members.find(x=>x.id===sc[i]),me2=sc[i]===me.id;return `<div class="row"${me2?` style="background:var(--okbg);margin:0 -8px;padding:11px 8px;border-radius:8px"`:""}><span>${c}</span><b>${m?esc(m.name):"—"}</b></div>`}).join("");
-  h+=(S.notes[k]?`<p class="muted" style="margin:10px 0 0">Observação do líder: ${esc(S.notes[k])}</p>`:"")+`</div>`;
+  h+=precisa(k).map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]),me2=sc[i]===me.id;return `<div class="row"${me2?` style="background:var(--okbg);margin:0 -8px;padding:11px 8px;border-radius:8px"`:""}><span>${c}</span><b>${m?esc(m.name):"—"}</b></div>`}).join("");
+  h+=(S.notes[k]?`<p class="muted" style="margin:10px 0 0">Observação do líder: ${esc(S.notes[k])}</p>`:"")+botoesEscala(k)+`</div>`;
   return h+`<button class="btn ghost block" onclick="day='${k}';go('escala')">Ver outras datas</button>`+frase();
 }
 function evForm(){return `<details class="sw"><summary><b>Eventos atípicos</b></summary><label for="et" style="display:block;margin-top:10px">Nome do evento</label><input id="et" placeholder="Ex.: Conferência de jovens"><label for="ed">Data</label><input id="ed" type="date"><button class="btn block" onclick="addEv()">Adicionar evento</button>${S.extra.length?S.extra.slice().sort((a,b)=>a.date<b.date?-1:1).map(e=>`<div class="row"><span>${esc(e.title)}<br><span class="muted">${new Date(e.date+"T12:00:00").toLocaleDateString("pt-BR",{dateStyle:"medium"})}</span></span><button class="btn sm ghost" onclick="delEv('${e.date}')">Remover</button></div>`).join(""):""}<p class="muted">Domingos, quartas, Natal e Ano Novo já aparecem sempre.</p></details>`}
-function addEv(){const t=et.value.trim(),d=ed.value;if(!t||!d)return alert("Informe o nome e a data do evento.");if(d<new Date().toISOString().slice(0,10))return alert("Escolha uma data a partir de hoje.");S.extra=S.extra.filter(e=>e.date!==d);S.extra.push({date:d,title:t});day=d;save();R()}
+function addEv(){const t=et.value.trim(),d=ed.value;if(!t||!d)return alert("Informe o nome e a data do evento.");if(d<hojeL())return alert("Escolha uma data a partir de hoje.");S.extra=S.extra.filter(e=>e.date!==d);S.extra.push({date:d,title:t});day=d;save();R()}
 function delEv(d){S.extra=S.extra.filter(e=>e.date!==d);save();R()}
 
 function vEscala(){
   const adm=canEdit(),sc=S.scale[day]||{},note=S.notes[day]||"";
   let h=`<h2>Escala</h2>`;
   if(adm){const n=openSlots();h+=n?`<div class="card" style="border-color:var(--er)"><b>${n} vagas abertas</b> nas próximas datas, sem ninguém disponível. Veja cada dia abaixo.</div>`:""}
-  h+=chips();if(adm)h+=evForm();
+  h+=chips();if(adm)h+=evForm()+autoForm();
+  if(semCulto(day))return h+`<div class="card muted"><b>Sem culto neste dia.</b> Ninguém precisa marcar disponibilidade.</div>`+(adm?funcForm():"");
   if(!adm&&me.role!=="pastor"&&!S.pub[day])return h+`<div class="card muted">A escala deste dia ainda não foi finalizada pelo líder.</div>`;
-  h+=`<div class="card">`+CARGOS.map(([c,m],i)=>{
+  h+=`<div class="card">`+precisa(day).map(i=>{const [c,m]=CARGOS[i];
     const cur=S.members.find(x=>x.id===sc[i]);
     if(!adm)return `<div class="row"><span>${c}</span><b>${cur?esc(cur.name):"—"}</b></div>`;
     let el=eligible(m,day);if(cur&&!el.includes(cur))el=[cur,...el];
+    el=el.filter((x,k,a)=>a.indexOf(x)===k);
     if(!el.length)return `<div class="row warn"><span>${c}: vaga aberta</span><span>Ninguém disponível</span></div>`;
     return `<div class="row"><label for="c${i}">${c}</label><select id="c${i}" onchange="setS(${i},this.value)"><option value="">Escolher</option>${el.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>`;
-  }).join("")+`</div>`;
+  }).join("")+(S.pub[day]?botoesEscala(day):"")+`</div>`;
   if(adm){
-    h+=`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
+    h+=funcForm()+`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
     <button class="btn ${S.pub[day]?"ghost":"ok"} block" onclick="pub()">${S.pub[day]?"Reabrir escala":"Finalizar escala"}</button>`;
     const ids=[...new Set(Object.values(sc).filter(Boolean))];
     if(ids.length&&!S.pub[day])h+=`<p class="muted">Os avisos e lembretes só saem depois que você finalizar a escala.</p>`;
@@ -255,11 +297,23 @@ function vEscala(){
       h+=`<h3>Avisar pelo WhatsApp (opcional)</h3><div class="card">`+ids.map(id=>{
         const m=S.members.find(x=>x.id===id);const cg=Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");const f=m.name.split(" ")[0];
         const t=(p)=>`Olá, ${f}! ${p} você serve como ${cg}.${note?" Observação do líder: "+note:""}`;
-        return `<div class="row"><span>${esc(m.name)}</span><span><a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Amanhã ("+fmt(day)+")"))}">1 dia antes</a> <a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Hoje"))}">No dia</a></span></div>`}).join("")+`</div><p class="muted">Depois de finalizada, cada pessoa recebe a data e a função, 1 dia antes e no dia: como notificação no celular (quem ativou) ou por e-mail. Os botões acima abrem o WhatsApp, se você quiser avisar na mão também.</p>`;
+        return `<div class="row"><span>${esc(m.name)}</span><span><a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Amanhã ("+fmtTxt(day)+")"))}">1 dia antes</a> <a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Hoje"))}">No dia</a></span></div>`}).join("")+`</div><p class="muted">Depois de finalizada, cada pessoa recebe a data e a função, 1 dia antes e no dia: como notificação no celular (quem ativou) ou por e-mail. Os botões acima abrem o WhatsApp, se você quiser avisar na mão também.</p>`;
     }
   }else if(note)h+=`<div class="card"><b>Observações do líder</b><p style="margin:4px 0 0">${esc(note)}</p></div>`;
   return h;
 }
+// líder: escolher as funções do dia ou marcar "sem culto"
+function funcForm(){
+  const f=(S.funcs||{})[day]||"",sem=f==="nenhum",l=precisa(day);
+  return `<details class="sw"><summary><b>Funções deste dia</b>${sem?" · sem culto":f?" · "+l.length+" de 6":""}</summary><p class="muted" style="margin:8px 0">Desmarque as funções que não serão usadas neste dia. Assim ninguém recebe aviso de vaga para elas.</p>${CARGOS.map(([c],i)=>`<div class="chk"><input type="checkbox" id="fu${i}" ${!sem&&l.includes(i)?"checked":""} ${sem?"disabled":""} onchange="setFunc()"><label for="fu${i}">${c}</label></div>`).join("")}<div class="chk"><input type="checkbox" id="fsem" ${sem?"checked":""} onchange="setFunc()"><label for="fsem"><b>Sem culto neste dia</b></label></div></details>`;
+}
+function setFunc(){
+  if(fsem.checked){S.funcs[day]="nenhum"}else{const l=CARGOS.map((c,i)=>i).filter(i=>document.getElementById("fu"+i).checked);if(!l.length){alert("Deixe ao menos uma função, ou marque Sem culto.");return R()}S.funcs[day]=l.length===6?"":l.map(i=>CARGOS[i][0]).join(",")}
+  if(S.funcs[day]){const sc=S.scale[day]||{};Object.keys(sc).forEach(i=>{if(!precisa(day).includes(+i))delete sc[i]})}
+  salvaFunc();
+}
+function salvaFunc(){save();R()}
+function autoForm(){return `<div class="sw"><b>Escala automática</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias com quem marcou disponibilidade, dando a vez para quem serviu menos nos últimos meses e evitando a mesma pessoa em cultos seguidos. Fica como rascunho: você confere, ajusta e finaliza.</p><div class="acts"><button class="btn sm gold" onclick="autoDia(this)">Preencher este dia</button><button class="btn sm ghost" onclick="autoMes(this)">Preencher o mês todo</button></div></div>`}
 function setS(i,v){S.scale[day]=S.scale[day]||{};if(v)S.scale[day][i]=+v;else delete S.scale[day][i];save();R()}
 function setN(v){S.notes[day]=v;save()}
 function pub(){S.pub[day]=!S.pub[day];save();R()}
@@ -269,7 +323,7 @@ function vDatas(){
   if(!ms.includes(mesSel))mesSel=ms[0];
   return `<h2>Minha disponibilidade</h2><p class="muted">Toque nas datas em que você pode servir. Depois, o líder define sua função na escala.</p>`+mesBar(mesSel,"setMes",true)+
   `<h3 style="margin:2px 0 8px">${nomeMes(mesSel)}</h3>`+
-  days.filter(d=>mesDe(d)===mesSel).map(d=>`<button class="day ${a.includes(d)?"on":""}" aria-pressed="${a.includes(d)}" onclick="tog('${d}')"><span>${fmt(d)}</span><b>${a.includes(d)?"Disponível":"Toque para confirmar"}</b></button>`).join("");
+  days.filter(d=>mesDe(d)===mesSel).map(d=>semCulto(d)?`<button class="day" disabled><span>${fmt(d)}</span><b>Sem culto</b></button>`:`<button class="day ${a.includes(d)?"on":""}" aria-pressed="${a.includes(d)}" onclick="tog('${d}')"><span>${fmt(d)}</span><b>${a.includes(d)?"Disponível":"Toque para confirmar"}</b></button>`).join("");
 }
 function tog(d){const a=S.avail[me.id]=S.avail[me.id]||[];const i=a.indexOf(d);i<0?a.push(d):a.splice(i,1);save();R()}
 
@@ -290,24 +344,29 @@ function vReunioes(){
   const adm=canSee();
   const list=S.meets.filter(m=>adm||m.min==="geral"||me.min.includes(m.min)).sort((a,b)=>a.date<b.date?-1:1);
   let h=`<h2>Reuniões</h2>`;
-  if(adm)h+=`<div class="sw"><label for="mt">Assunto</label><input id="mt" placeholder="Ex.: Alinhamento do culto de domingo">
-  <label for="md">Data e hora</label><input id="md" type="datetime-local">
-  <label for="mm">Quem participa</label><select id="mm" style="width:100%;margin-bottom:10px"><option value="geral">Todos os ministérios</option>${Object.entries(MIN).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
-  <button class="btn block" onclick="addM()">Agendar reunião</button></div>`;
-  return h+(list.length?`<div class="card">`+list.map(m=>`<div class="row"><span><b>${esc(m.title)}</b><br><span class="muted">${new Date(m.date).toLocaleString("pt-BR",{dateStyle:"medium",timeStyle:"short"})}</span></span><span class="tag">${m.min==="geral"?"Geral":MIN[m.min]}</span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma reunião agendada.</div>`);
+  const ed=editM?S.meets.find(x=>x.id===editM):null;
+  if(adm)h+=`<div class="sw">${ed?`<p style="margin:0 0 8px"><b>Editando reunião</b></p>`:""}<label for="mt">Assunto</label><input id="mt" placeholder="Ex.: Alinhamento do culto de domingo" value="${ed?esc(ed.title):""}">
+  <label for="md">Data e hora</label><input id="md" type="datetime-local" value="${ed?esc(ed.date):""}">
+  <label for="mm">Quem participa</label><select id="mm" style="width:100%;margin-bottom:10px"><option value="geral">Todos os ministérios</option>${Object.entries(MIN).map(([k,v])=>`<option value="${k}" ${ed&&ed.min===k?"selected":""}>${v}</option>`).join("")}</select>
+  <button class="btn block" onclick="addM(this)">${ed?"Salvar alterações":"Agendar reunião"}</button>${ed?`<button class="btn ghost block" style="margin-top:8px" onclick="editM=null;R()">Cancelar</button>`:`<p class="muted" style="margin:8px 0 0">Quem participa recebe o aviso na hora e um lembrete no dia.</p>`}</div>`;
+  return h+(list.length?`<div class="card">`+list.map(m=>`<div class="row" style="align-items:flex-start"><span><b>${esc(m.title)}</b><br><span class="muted">${new Date(m.date).toLocaleString("pt-BR",{dateStyle:"medium",timeStyle:"short"})}</span><br><span class="tag">${m.min==="geral"?"Geral":MIN[m.min]}</span></span>${adm&&m.id?`<span style="display:flex;flex-direction:column;gap:6px"><button class="btn sm ghost" onclick="editM=${m.id};R();window.scrollTo(0,0)">Editar</button><button class="btn sm ghost" onclick="delM(${m.id})">Apagar</button></span>`:""}</div>`).join("")+`</div>`:`<div class="card muted">Nenhuma reunião agendada.</div>`);
 }
+let editM=null;
 function addM(){const t=mt.value.trim(),d=md.value;if(!t||!d)return alert("Preencha o assunto e a data.");S.meets.push({title:t,date:d,min:mm.value});save();R()}
 
 function vMais(){
   const adm=canSee();
-  let h=pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
+  let h=cardNovaVersao()+cardInstalar(false)+pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
   <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`;
   if(adm){
     h+=`<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`);
-    h+=niver()+`<h3>Equipe</h3><div class="card">`+S.members.map(m=>`<div class="row"><span>${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${m.min.map(k=>MIN[k]).join(", ")}</span>`}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}</div>`).join("")+`</div>`;
+    h+=niver()+(canEdit()?cardConvite():"")+`<h3>Equipe</h3>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row"><span>${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${m.min.map(k=>MIN[k]).join(", ")}</span>`}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}</div>`).join("")+`</div>`;
   }
   return h+`<button class="btn ghost block" onclick="logout()">Sair</button>`;
 }
+function cardConvite(){return ""}
+function cardInstalar(){return ""}
+function cardNovaVersao(){return ""}
 function addSg(){const t=sg.value.trim();if(!t)return alert("Escreva sua sugestão.");S.sugs.push({text:t,by:an.checked?"":me.name});save();alert("Sugestão enviada. Obrigado!");R()}
 function addMem(){
   const n=nn.value.trim(),p=np.value.replace(/\D/g,""),m=[...document.querySelectorAll(".nm:checked")].map(x=>x.value);

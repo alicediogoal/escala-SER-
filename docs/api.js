@@ -2,7 +2,7 @@
 const TK = "ser_token";
 let token = null, codeFor = "", codeMail = "", offline = false;
 try { token = localStorage.getItem(TK); } catch (e) {}
-S = { members: [], avail: {}, scale: {}, notes: {}, pub: {}, meets: [], sugs: [], files: [], extra: [], nid: 10 };
+S = { members: [], avail: {}, scale: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], nid: 10 };
 me = null;
 
 const KIND = { "Imagens": "Imagem", "Vídeos": "Vídeo", "Áudios": "Áudio" };
@@ -20,21 +20,32 @@ async function call(a, p = {}) {
   try { d = await r.json(); } catch (e) { throw new Error("Resposta inválida do servidor."); }
   if (!d.ok) {
     const x = new Error(d.erro || "Erro no servidor"); x.status = d.status;
-    if (d.status === 401 && token && !["verify", "code", "register"].includes(a)) sair();
+    if (d.status === 401 && token && !["verify", "code", "register"].includes(a)) sair();   // login vencido: volta para a tela de entrada (as notificações continuam)
     throw x;
   }
   if (me && !["state", "code", "verify", "register", "file.get"].includes(a)) guardaCache();
   return d.data;
 }
+// Fila de gravações: uma de cada vez e sempre com o estado mais recente da tela.
+// Evita que uma resposta atrasada do Google desfaça a anterior (ex.: escala "desfinalizada", data que some).
+const FILA = {};
+function enfileira(chave, enviar) {
+  const f = FILA[chave] || (FILA[chave] = { vai: null, denovo: false });
+  if (f.vai) { f.denovo = true; return Promise.resolve(); }   // já tem uma indo: a próxima sai com o estado final
+  f.vai = (async () => { try { do { f.denovo = false; await enviar(); } while (f.denovo); } finally { f.vai = null; } })();
+  return f.vai;
+}
 
 async function carregar() {
   const s = await call("state");
   const toM = m => ({ id: m.id, name: m.name, phone: m.phone || "", email: m.email || "", birth: m.birth || "", role: m.role, min: m.ministries });
+  if (s.token) { token = s.token; try { localStorage.setItem(TK, token); } catch (e) {} }   // login renovado sozinho
   me = toM(s.me);
   S.members = s.members.map(m => m.id === me.id ? me : toM(m));
   if (!S.members.includes(me)) S.members.push(me);
-  S.avail = {}; S.scale = {}; S.notes = {}; S.pub = {}; S.extra = [];
+  S.avail = {}; S.scale = {}; S.notes = {}; S.pub = {}; S.funcs = {}; S.extra = [];
   s.events.forEach(e => {
+    if (e.funcoes) S.funcs[e.date] = e.funcoes;
     if (e.title && e.title !== holiday(e.date)) S.extra.push({ date: e.date, title: e.title });
     if (e.published) S.pub[e.date] = true;
     if (e.note) S.notes[e.date] = e.note;
@@ -44,8 +55,9 @@ async function carregar() {
   });
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
+  S.convite = s.convite;
   S.canHol = !!s.canHol; S.notifs = s.notifs || []; S.push = s.push || null;
-  S.meets = s.meetings; S.sugs = s.suggestions || [];
+  S.meets = s.meetings.map(x => ({ id: x.id, title: x.title, date: x.date, min: x.min })); S.sugs = s.suggestions || [];
   S.files = s.files.map(f => ({ id: f.id, name: f.name, kb: f.kb, by: f.by || "—", kind: KIND[f.kind] || f.kind, hol: f.holyrics, mid: f.mid, off: false }));
   await Promise.all(S.files.map(async f => { try { f.off = !!(await idbGet(f.id)); } catch (e) {} }));
   offline = false;
@@ -58,6 +70,38 @@ function R() {
   a.innerHTML = me ? shell() : login();
   if (me) dicaIOS(a);
   if (offline) a.insertAdjacentHTML("afterbegin", '<div style="background:#D4AF37;color:#0F172A;padding:6px 12px;font-size:13px;text-align:center">Sem conexão: mostrando os últimos dados salvos.</div>');
+  numeroIcone();
+}
+// Número de avisos no ícone do app (iPhone instalado e Android/Chrome)
+function numeroIcone() {
+  if (!("setAppBadge" in navigator)) return;
+  const n = me ? naoLidas().length : 0;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
+const atualizaBadge0 = atualizaBadge;
+atualizaBadge = function () { atualizaBadge0(); numeroIcone(); };
+// Versão nova publicada: aviso com botão Atualizar
+let novaVersao = false, swTinha = false;
+if ("serviceWorker" in navigator) {
+  swTinha = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!swTinha) { swTinha = true; return; } novaVersao = true; R(); });
+}
+cardNovaVersao = () => novaVersao ? `<div class="aviso" style="border-left-color:var(--au)"><h4>Nova versão do Ser</h4><p>Toque em Atualizar para usar a versão mais nova.</p><div class="acts"><button class="btn sm gold" onclick="location.reload()">Atualizar</button></div></div>` : "";
+// Android: instalar com 1 toque
+let pedidoInstalar = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); pedidoInstalar = e; if (me) R(); });
+window.addEventListener("appinstalled", () => { pedidoInstalar = null; if (me) R(); });
+cardInstalar = inicio => {
+  if (!pedidoInstalar || instalado()) return "";
+  if (inicio) { let nao = 0; try { nao = Number(localStorage.getItem("ser_inst_nao") || 0); } catch (e) {} if (Date.now() - nao < 14 * 864e5) return ""; }
+  return `<div class="aviso" style="border-left-color:var(--au)"><h4>Instale o Ser no celular</h4><p>Ele fica com ícone na tela inicial e abre como um app, mais rápido.</p><div class="acts"><button class="btn sm gold" onclick="instalarApp()">Instalar o Ser</button>${inicio ? `<button class="btn sm ghost" onclick="try{localStorage.setItem('ser_inst_nao',Date.now())}catch(e){};R()">Agora não</button>` : ""}</div></div>`;
+};
+async function instalarApp() { const p = pedidoInstalar; if (!p) return; pedidoInstalar = null; try { p.prompt(); await p.userChoice; } catch (e) {} R(); }
+// Código de convite (ADM e líder)
+cardConvite = () => `<h3>Código de convite</h3><div class="card">${S.convite ? `<p style="margin:0 0 6px">Novos cadastros só entram com o código <b style="font-size:20px;letter-spacing:2px">${esc(S.convite)}</b></p><p class="muted" style="margin:0 0 10px">Passe o código só para quem é da equipe.</p>` : `<p class="muted" style="margin:0 0 10px">Hoje qualquer pessoa com o link consegue se cadastrar. Com um código de convite, só entra quem recebeu o código.</p>`}<div class="acts"><button class="btn sm gold" onclick="convite(true,this)">${S.convite ? "Trocar código" : "Criar código de convite"}</button>${S.convite ? `<button class="btn sm ghost" onclick="convite(false,this)">Desligar código</button>` : ""}</div></div>`;
+async function convite(gerar, btn) {
+  if (!gerar && !confirm("Desligar o código de convite? Qualquer pessoa com o link vai poder se cadastrar.")) return;
+  try { await call("convite.set", gerar ? { gerar: true } : { codigo: "" }); await carregar(); R(); } catch (e) { alert(e.message); }
 }
 // iPhone: mostra uma vez como instalar o app na Tela de Início (só no Safari, antes de instalar)
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -80,19 +124,20 @@ let regDraft = {}, phDraft = "", busy = false;
 const lerReg = () => {
   const g = id => document.getElementById(id);
   regDraft = { n: g("rn") ? g("rn").value : regDraft.n, b: g("rb") ? g("rb").value : regDraft.b, e: g("re") ? g("re").value : regDraft.e,
-    c: g("rc") ? g("rc").checked : regDraft.c, m: [...document.querySelectorAll(".rm:checked")].map(x => x.value) };
+    c: g("rc") ? g("rc").checked : regDraft.c, v: g("rv") ? g("rv").value : regDraft.v, m: [...document.querySelectorAll(".rm:checked")].map(x => x.value) };
 };
 function trava(b, t) { if (b) { b.disabled = true; b.textContent = t; b.style.opacity = ".7"; } }
 
 // Cadastro: os campos digitados são mantidos quando aparece um erro
 function regView() {
-  const d = regDraft, hoje = new Date().toISOString().slice(0, 10);
+  const d = regDraft, hoje = hojeL();
   return `<div class="lg"><header class="hero"><img src="logo.jpg" alt="Ser" width="230" height="230"><p>Primeiro acesso</p></header><main><h2>Criar cadastro</h2><p class="muted">WhatsApp: ${esc(reg)}</p>
 <label for="rn">Seu nome</label><input id="rn" autocomplete="name" placeholder="Nome e sobrenome" value="${esc(d.n || "")}">
 <label for="rb">Data de nascimento</label><input id="rb" type="date" min="1900-01-01" max="${hoje}" autocomplete="bday" value="${esc(d.b || "")}">
 <label for="re">E-mail</label><input id="re" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="${esc(d.e || "")}">
 <p style="margin:4px 0"><b>Em quais ministérios você serve?</b></p>
 ${Object.entries(MIN).map(([k, v]) => `<div class="chk"><input type="checkbox" class="rm" value="${k}" id="r${k}" ${(d.m || []).includes(k) ? "checked" : ""}><label for="r${k}">${v}</label></div>`).join("")}
+<label for="rv">Código de convite (se o líder passou um)</label><input id="rv" autocomplete="off" autocapitalize="characters" placeholder="Ex.: A1B2C3" value="${esc(d.v || "")}">
 <div class="chk"><input id="rc" type="checkbox" ${d.c ? "checked" : ""}><label for="rc">Aceito receber lembretes de escala e avisos por e-mail.</label></div>
 ${err ? `<p style="color:var(--er)">${err}</p>` : ""}
 <button class="btn block" onclick="doReg(this)">Criar cadastro</button><button class="btn ghost block" style="margin-top:8px" onclick="reg='';err='';regDraft={};R()">Voltar</button></main></div>`;
@@ -152,13 +197,13 @@ async function doReg(btn) {
   lerReg();
   const d = regDraft, n = (d.n || "").trim(), m = d.m || [];
   if (!n || !m.length) { err = "Informe seu nome e ao menos um ministério."; return R(); }
-  if (!d.b || d.b > new Date().toISOString().slice(0, 10) || d.b < "1900-01-01") { err = "Informe uma data de nascimento válida."; return R(); }
+  if (!d.b || d.b > hojeL() || d.b < "1900-01-01") { err = "Informe uma data de nascimento válida."; return R(); }
   if (!/^\S+@\S+\.\S+$/.test((d.e || "").trim())) { err = "Informe um e-mail válido."; return R(); }
   if (!d.c) { err = "Para usar o Ser, aceite receber os lembretes por e-mail."; return R(); }
   busy = true; trava(btn, "Criando cadastro...");
   const p = reg;
   try {
-    try { await call("register", { name: n, phone: p, birth: d.b, email: d.e.trim(), ministries: m, optin: true }); }
+    try { await call("register", { name: n, phone: p, birth: d.b, email: d.e.trim(), ministries: m, optin: true, convite: (d.v || "").trim() }); }
     catch (e) { if (e.status !== 409) throw e; }          // número já cadastrado: segue para o código
     reg = ""; regDraft = {}; phDraft = p;
     try { await pedirCodigo(p); }
@@ -166,28 +211,29 @@ async function doReg(btn) {
   } catch (e) { err = e.message; R(); }
   finally { busy = false; }
 }
-function logout() {
+function logout(auto) {
   const velho = token;
-  token = null; me = null; codeFor = ""; err = "";
-  pushSair(velho);   // este aparelho deixa de receber as notificações da pessoa que saiu
+  token = null; me = null; codeFor = ""; err = auto ? "Seu acesso venceu. Entre de novo com o código do e-mail." : "";
+  if (auto !== true) pushSair(velho);   // tocou em Sair: este aparelho deixa de receber as notificações dessa pessoa
+  else PUSH.sub = null;                  // login vencido: as notificações continuam chegando
   try { localStorage.removeItem(TK); localStorage.removeItem("ser_cache"); } catch (e) {}
   R();
 }
-function sair() { logout(); }
+function sair() { logout(true); }
 
 // ---------- Disponibilidade e escala ----------
 async function tog(d) {
   const a = S.avail[me.id] = S.avail[me.id] || [];
   const i = a.indexOf(d); i < 0 ? a.push(d) : a.splice(i, 1);
   R();
-  try { await call("avail.set", { dates: a }); } catch (e) { falha(e); }
+  try { await enfileira("disp", () => call("avail.set", { dates: (S.avail[me.id] || []).slice() })); } catch (e) { falha(e); }
 }
 function evBody(d) {
   const o = {};
   Object.entries(S.scale[d] || {}).forEach(([i, id]) => { if (id) o[CARGOS[i][0]] = id; });
-  return { date: d, title: evTitle(d) || "", note: S.notes[d] || "", published: !!S.pub[d], scale: o };
+  return { date: d, title: evTitle(d) || "", note: S.notes[d] || "", published: !!S.pub[d], funcoes: S.funcs[d] || "", scale: o };
 }
-const putEv = (d, extra = {}) => call("event.put", Object.assign(evBody(d), extra));
+const putEv = d => enfileira("ev:" + d, () => call("event.put", evBody(d)));   // sempre com o estado mais recente do dia
 async function setS(i, v) {
   S.scale[day] = S.scale[day] || {};
   v ? S.scale[day][i] = +v : delete S.scale[day][i];
@@ -196,19 +242,54 @@ async function setS(i, v) {
 }
 async function setN(v) { S.notes[day] = v; try { await putEv(day); } catch (e) { falha(e); } }
 async function pub() {
-  const d = day; S.pub[d] = !S.pub[d]; R();
+  const d = day, nt = document.getElementById("nt");
+  if (nt) S.notes[d] = nt.value;   // observação digitada vai junto com o Finalizar
+  S.pub[d] = !S.pub[d]; R();
   try { await putEv(d); } catch (e) { S.pub[d] = !S.pub[d]; alert(e.message); R(); }
 }
+async function salvaFunc() { R(); try { await putEv(day); } catch (e) { falha(e); } }
 async function addEv() {
   const t = et.value.trim(), d = ed.value;
   if (!t || !d) return alert("Informe o nome e a data do evento.");
-  if (d < new Date().toISOString().slice(0, 10)) return alert("Escolha uma data a partir de hoje.");
-  try { await putEv(d, { title: t }); day = d; await carregar(); R(); } catch (e) { alert(e.message); }
+  if (d < hojeL()) return alert("Escolha uma data a partir de hoje.");
+  S.extra = S.extra.filter(e => e.date !== d).concat([{ date: d, title: t }]);
+  try { await putEv(d); day = d; await carregar(); R(); } catch (e) { alert(e.message); }
+}
+// Escala automática: preenche as funções vazias (rascunho)
+async function autoEscala(datas, btn) {
+  if (busy) return;
+  const vagas = datas.filter(d => !S.pub[d]);
+  if (!vagas.length) return alert("As datas escolhidas já estão finalizadas. Toque em Reabrir escala para mudar.");
+  busy = true; trava(btn, "Montando...");
+  try {
+    const r = await call("escala.auto", { dates: vagas });
+    await carregar();
+    const falta = r.datas.filter(x => x.faltou.length).map(x => fmtTxt(x.date) + ": " + x.faltou.join(", "));
+    alert(r.total ? r.total + (r.total > 1 ? " funções preenchidas." : " função preenchida.") + " Confira e toque em Finalizar escala em cada dia." + (falta.length ? "\n\nSem ninguém disponível:\n" + falta.join("\n") : "")
+      : "Nada para preencher: as funções já estão escolhidas ou ninguém marcou disponibilidade." + (falta.length ? "\n\nSem ninguém disponível:\n" + falta.join("\n") : ""));
+  } catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+function autoDia(btn) { autoEscala([day], btn); }
+function autoMes(btn) {
+  const m = mesDe(day), l = days.filter(d => mesDe(d) === m && !S.pub[d] && !semCulto(d));
+  if (!l.length) return alert("Todas as datas deste mês já estão finalizadas.");
+  if (!confirm("Preencher automaticamente as funções vazias de " + l.length + " datas de " + nomeMes(m) + "? O que você já escolheu não muda.")) return;
+  autoEscala(l, btn);
+}
+// Membro: "Não vou poder ir"
+async function naoPosso(d) {
+  const motivo = prompt("Você vai sair da escala de " + fmtTxt(d) + " e o líder será avisado na hora.\n\nQuer contar o motivo? (opcional)", "");
+  if (motivo === null) return;
+  try { await call("escala.sair", { date: d, motivo }); await carregar(); alert("Pronto. O líder foi avisado para escolher outra pessoa."); R(); } catch (e) { alert(e.message); }
 }
 async function delEv(d) { try { await call("event.del", { date: d }); await carregar(); R(); } catch (e) { alert(e.message); } }
 
 // ---------- Equipe, perfil, reuniões, sugestões ----------
-async function setRole(id, r) { try { await call("member.role", { id, role: r }); await carregar(); R(); } catch (e) { falha(e); } }
+async function setRole(id, r) {
+  const m = S.members.find(x => x.id === id);
+  if (r === "inativo" && !confirm("Desativar " + (m ? m.name : "esta pessoa") + "? Ela não consegue mais entrar no app e não recebe avisos. Dá para reativar depois.")) return R();
+  try { await call("member.role", { id, role: r }); await carregar(); R(); } catch (e) { falha(e); } }
 async function setMin(id, k, on) {
   const m = S.members.find(x => x.id === id); if (!m) return;
   const s = new Set(m.min); on ? s.add(k) : s.delete(k);
@@ -219,12 +300,22 @@ async function savePerfil() {
   const n = pn.value.trim();
   if (!n) return alert("Informe o nome.");
   if (!pb.value || !/^\S+@\S+\.\S+$/.test(pe.value.trim())) return alert("Informe nascimento e e-mail válidos.");
+  if (pe.value.trim().toLowerCase() !== (me.email || "").toLowerCase() && !confirm("O código de acesso vai passar a ir para " + pe.value.trim() + ". Confira se está certo.")) return;
   try { await call("me.update", { name: n, birth: pb.value, email: pe.value.trim() }); await carregar(); alert("Perfil salvo."); R(); } catch (e) { alert(e.message); }
 }
-async function addM() {
+async function addM(btn) {
+  if (busy) return;
   const t = mt.value.trim(), d = md.value;
   if (!t || !d) return alert("Preencha o assunto e a data.");
-  try { await call("meeting.add", { title: t, date: d, min: mm.value }); await carregar(); R(); } catch (e) { alert(e.message); }
+  busy = true; trava(btn, "Salvando...");
+  try { await call(editM ? "meeting.edit" : "meeting.add", { id: editM, title: t, date: d, min: mm.value }); editM = null; await carregar(); }
+  catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+async function delM(id) {
+  const m = S.meets.find(x => x.id === id);
+  if (!m || !confirm('Apagar a reunião "' + m.title + '"?')) return;
+  try { await call("meeting.del", { id }); if (editM === id) editM = null; await carregar(); R(); } catch (e) { alert(e.message); }
 }
 async function addSg() {
   const t = sg.value.trim();
@@ -259,6 +350,11 @@ async function dl(id) {
       for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       b = new Blob([u], { type: d.mime });
       try { await idbSet(id, b); f.off = true; } catch (e) {}
+    }
+    const arq = new File([b], f.name, { type: b.type || "application/octet-stream" });
+    if (isIOS && navigator.canShare && navigator.canShare({ files: [arq] })) {   // iPhone: salvar pelo menu Compartilhar
+      R(); barra("Arquivo pronto: " + esc(f.name), [["Salvar ou compartilhar", () => navigator.share({ files: [arq] }).catch(() => {})]]);
+      return;
     }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(b); a.download = f.name;
@@ -374,7 +470,7 @@ function pushCard() {
 }
 
 // ---------- Início do app ----------
-const ABAS = ["inicio", "avisos", "escala", "datas", "arquivos", "reunioes", "mais"];
+const ABAS = ["inicio", "avisos", "escala", "datas", "arquivos", "reunioes", "mais"];   // a notificação pode abrir direto numa delas
 (() => {   // aberto por uma notificação: vai direto para a aba certa
   const a = new URLSearchParams(location.search).get("aba");
   if (ABAS.includes(a)) { tab = a; try { history.replaceState(null, "", location.pathname); } catch (e) {} }
@@ -386,6 +482,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
   carregar().then(R).catch(() => {});
 });
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && "serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
   if (document.hidden || !token || !me) return;
   carregar().then(() => { if (tab === "inicio" || tab === "avisos") R(); else atualizaBadge(); }).catch(() => {});
 });

@@ -1,7 +1,7 @@
 // Guarda a casca do app para abrir sem internet e mostra as notificações no celular.
 // Chamadas ao servidor nunca passam pelo cache.
-const V = "ser-v14";
-const SHELL = ["./", "index.html", "api.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "logo.jpg", "emblema.jpg"];
+const V = "ser-v15";
+const SHELL = ["./", "index.html", "api.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-badge.png", "logo.jpg", "emblema.jpg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
@@ -18,9 +18,11 @@ self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { try { d = { body: e.data.text() }; } catch (__) {} }
   const url = new URL(d.url || "./?aba=avisos", self.registration.scope).href;
+  if (self.navigator && self.navigator.setAppBadge) self.navigator.setAppBadge().catch(() => {});   // bolinha no ícone do app
   e.waitUntil(self.registration.showNotification(d.title || "Ser", {
     body: d.body || "Você tem um aviso novo no Ser.",
     icon: "icon-512.png",
+    badge: "icon-badge.png",   // ícone pequeno da barra de notificações do Android
     tag: d.tag || undefined,
     renotify: !!d.tag,
     timestamp: d.ts || Date.now(),
