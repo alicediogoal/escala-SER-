@@ -44,7 +44,7 @@ async function carregar() {
   });
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
-  S.canHol = !!s.canHol; S.notifs = s.notifs || [];
+  S.canHol = !!s.canHol; S.notifs = s.notifs || []; S.push = s.push || null;
   S.meets = s.meetings; S.sugs = s.suggestions || [];
   S.files = s.files.map(f => ({ id: f.id, name: f.name, kb: f.kb, by: f.by || "—", kind: KIND[f.kind] || f.kind, hol: f.holyrics, mid: f.mid, off: false }));
   await Promise.all(S.files.map(async f => { try { f.off = !!(await idbGet(f.id)); } catch (e) {} }));
@@ -143,6 +143,7 @@ async function doCode(btn) {
     try { localStorage.setItem(TK, token); } catch (e) {}
     codeFor = ""; codeMail = ""; err = ""; phDraft = ""; tab = "inicio";
     await carregar(); R();
+    pushChecar().then(R).catch(() => {});
   } catch (e) { err = e.message; R(); }
   finally { busy = false; }
 }
@@ -166,7 +167,9 @@ async function doReg(btn) {
   finally { busy = false; }
 }
 function logout() {
+  const velho = token;
   token = null; me = null; codeFor = ""; err = "";
+  pushSair(velho);   // este aparelho deixa de receber as notificações da pessoa que saiu
   try { localStorage.removeItem(TK); localStorage.removeItem("ser_cache"); } catch (e) {}
   R();
 }
@@ -275,7 +278,113 @@ async function apagarF(id) {
 }
 async function toHol(id) { try { await call("file.holyrics", { id }); await carregar(); R(); } catch (e) { alert(e.message); } }
 
+// ---------- Notificações no celular (Web Push) ----------
+const PUSH = { ok: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, sub: null, pronto: false };
+const b64u8 = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); const b = atob(s + "===".slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const u8b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const permissao = () => (PUSH.ok ? Notification.permission : "");
+function nomeAparelho() {
+  const u = navigator.userAgent;
+  return (/iphone/i.test(u) ? "iPhone" : /ipad/i.test(u) || isIOS ? "iPad" : /android/i.test(u) ? "Android" : /windows/i.test(u) ? "Windows" : /mac/i.test(u) ? "Mac" : "Outro")
+    + (/edg\//i.test(u) ? " · Edge" : /firefox|fxios/i.test(u) ? " · Firefox" : /samsungbrowser/i.test(u) ? " · Samsung" : /crios|chrome/i.test(u) ? " · Chrome" : / safari/i.test(u) ? " · Safari" : "");
+}
+const swPronto = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("O app ainda está carregando. Feche e abra o Ser de novo e tente outra vez.")), 10000))]);
+async function pushChecar() {   // descobre se ESTE aparelho já está recebendo
+  if (!PUSH.ok) { PUSH.pronto = true; return; }
+  try { const r = await swPronto(); PUSH.sub = await r.pushManager.getSubscription(); } catch (e) { PUSH.sub = null; }
+  PUSH.pronto = true;
+  // mantém o servidor em dia (troca de chave, aparelho removido, outra pessoa entrou neste celular)
+  if (PUSH.sub && permissao() === "granted" && token && S.push && S.push.key) {
+    const k = PUSH.sub.options && PUSH.sub.options.applicationServerKey;
+    let ultimo = ""; try { ultimo = localStorage.getItem("ser_push") || ""; } catch (e) {}
+    const marca = me.id + "|" + PUSH.sub.endpoint + "|" + new Date().toISOString().slice(0, 7);
+    if (k && u8b64(k) !== S.push.key) { try { await PUSH.sub.unsubscribe(); } catch (e) {} PUSH.sub = null; return pushAssinar().catch(() => {}); }
+    if (ultimo !== marca || !S.push.aparelhos) {
+      try { await call("push.sub", { sub: PUSH.sub.toJSON(), ua: nomeAparelho(), app: endApp() }); localStorage.setItem("ser_push", marca); S.push.aparelhos = Math.max(1, S.push.aparelhos || 0); } catch (e) {}
+    }
+  }
+}
+const endApp = () => location.href.split(/[?#]/)[0].replace(/index\.html$/, "");
+async function pushAssinar() {
+  const r = await swPronto();
+  let sub = await r.pushManager.getSubscription();
+  if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u8(S.push.key) });
+  const d = await call("push.sub", { sub: sub.toJSON(), ua: nomeAparelho(), app: endApp() });
+  PUSH.sub = sub; S.push.aparelhos = d.aparelhos;
+  try { localStorage.setItem("ser_push", me.id + "|" + sub.endpoint + "|" + new Date().toISOString().slice(0, 7)); } catch (e) {}
+}
+async function ativarNotif(btn) {
+  if (busy) return;
+  if (!S.push || !S.push.key) return alert("O servidor ainda não tem as notificações. Peça ao ADM para publicar a nova versão do servidor.");
+  busy = true; trava(btn, "Ativando...");
+  try {
+    const p = await Notification.requestPermission();   // precisa ser logo no toque (exigência do iPhone)
+    if (p !== "granted") { alert(p === "denied" ? "As notificações foram bloqueadas. Veja em Mais como liberar." : "Você não permitiu as notificações. Toque em Ativar de novo quando quiser."); return; }
+    await pushAssinar();
+    try { await call("push.test"); } catch (e) {}
+    alert("Pronto! As notificações estão ativas neste aparelho. Enviamos uma notificação de teste.");
+  } catch (e) { alert("Não foi possível ativar: " + e.message); }
+  finally { busy = false; R(); }
+}
+async function testarNotif(btn) {
+  if (busy) return;
+  busy = true; trava(btn, "Enviando...");
+  try { await call("push.test"); alert("Notificação enviada. Ela deve aparecer em alguns segundos. Se não aparecer, toque em Desativar e depois em Ativar de novo."); }
+  catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+async function desativarNotif(btn) {
+  if (busy || !confirm("Parar de receber notificações neste aparelho? Os avisos voltam a chegar por e-mail.")) return;
+  busy = true; trava(btn, "Desativando...");
+  try {
+    const sub = PUSH.sub; PUSH.sub = null;
+    if (sub) { await call("push.unsub", { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+    try { localStorage.removeItem("ser_push"); } catch (e) {}
+    await carregar();
+  } catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+async function pushSair(tk) {
+  try { localStorage.removeItem("ser_push"); } catch (e) {}
+  const sub = PUSH.sub; PUSH.sub = null;
+  if (!sub) return;
+  try { await call("push.unsub", { endpoint: sub.endpoint, t: tk }); } catch (e) {}
+  try { await sub.unsubscribe(); } catch (e) {}
+}
+function naoConvidar() { try { localStorage.setItem("ser_push_nao", String(Date.now())); } catch (e) {} R(); }
+// Convite no Início (some se a pessoa tocar em "Agora não"; volta depois de 14 dias)
+function pushConvite() {
+  if (!PUSH.ok || !PUSH.pronto || PUSH.sub || permissao() === "denied" || !S.push || !S.push.key) return "";
+  let nao = 0; try { nao = Number(localStorage.getItem("ser_push_nao") || 0); } catch (e) {}
+  if (Date.now() - nao < 14 * 864e5) return "";
+  return `<div class="aviso" style="border-left-color:var(--ok)"><h4>Receba os avisos no celular</h4><p>Ative as notificações para saber na hora quando for escalado, quando faltar gente e para os lembretes do dia. Não usa e-mail.</p><div class="acts"><button class="btn sm ok" onclick="ativarNotif(this)">Ativar notificações</button><button class="btn sm ghost" onclick="naoConvidar()">Agora não</button></div></div>`;
+}
+// Cartão em Mais: situação e botões
+function pushCard() {
+  const t = h => `<div class="sw" style="border-left:4px solid var(--ok)"><h3 style="margin:0 0 6px">Notificações no celular</h3>${h}</div>`;
+  const n = S.push ? S.push.aparelhos || 0 : 0;
+  if (!S.push || !S.push.key) return t(`<p class="muted" style="margin:0">Ainda não disponível: o servidor precisa ser atualizado pelo ADM.</p>`);
+  if (!PUSH.ok) return isIOS && !instalado()
+    ? t(`<p style="margin:0 0 6px">No iPhone, as notificações só funcionam com o Ser <b>instalado na Tela de Início</b> (iOS 16.4 ou mais novo).</p><p class="muted" style="margin:0">Abra este site no <b>Safari</b>, toque em <b>Compartilhar</b> e em <b>Adicionar à Tela de Início</b>. Depois abra o Ser pelo ícone novo, entre e volte aqui em Mais.</p>`)
+    : t(`<p class="muted" style="margin:0">Este navegador não recebe notificações${isIOS ? " (atualize o iPhone para o iOS 16.4 ou mais novo)" : ". Use o Chrome no Android ou no computador"}. Os avisos continuam chegando por e-mail.</p>`);
+  if (!PUSH.pronto) return t(`<p class="muted" style="margin:0">Verificando...</p>`);
+  if (permissao() === "denied") return t(`<p style="margin:0 0 6px"><b>Bloqueadas neste aparelho.</b> Para liberar:</p><p class="muted" style="margin:0">${isIOS ? "Abra <b>Ajustes</b> &gt; <b>Notificações</b> &gt; <b>Ser</b> e ligue <b>Permitir Notificações</b>. Depois volte aqui e toque em Ativar." : /android/i.test(navigator.userAgent) ? "Toque e segure o ícone do Ser &gt; <b>Informações do app</b> &gt; <b>Notificações</b> e ligue. Se usa pelo Chrome: toque no ícone ao lado do endereço &gt; <b>Permissões</b> &gt; <b>Notificações</b> &gt; <b>Permitir</b>." : "Clique no ícone ao lado do endereço do site &gt; <b>Notificações</b> &gt; <b>Permitir</b> e recarregue a página."}</p>`);
+  if (PUSH.sub && permissao() === "granted") return t(`<p style="margin:0 0 4px"><span class="tag" style="background:var(--okbg);color:var(--tx)">Ativas neste aparelho</span></p><p class="muted" style="margin:0 0 10px">Os avisos e lembretes chegam como notificação${n > 1 ? ` (você tem ${n} aparelhos ativos)` : ""}. Enquanto estiverem ativas, você não recebe esses avisos por e-mail.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="testarNotif(this)">Enviar notificação de teste</button><button class="btn sm ghost" onclick="desativarNotif(this)">Desativar neste aparelho</button></div>`);
+  return t(`<p class="muted" style="margin:0 0 10px">Receba os avisos de escala, de falta de pessoas e os lembretes do dia direto no celular, como em qualquer app.${n ? ` Você já tem ${n} ${n > 1 ? "outros aparelhos" : "outro aparelho"} recebendo.` : ""}</p><button class="btn ok block" onclick="ativarNotif(this)">Ativar notificações</button>`);
+}
+
 // ---------- Início do app ----------
+const ABAS = ["inicio", "avisos", "escala", "datas", "arquivos", "reunioes", "mais"];
+(() => {   // aberto por uma notificação: vai direto para a aba certa
+  const a = new URLSearchParams(location.search).get("aba");
+  if (ABAS.includes(a)) { tab = a; try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+  const a = e.data && e.data.aba;
+  if (!ABAS.includes(a) || !me) return;
+  tab = a; R(); window.scrollTo(0, 0);
+  carregar().then(R).catch(() => {});
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !token || !me) return;
   carregar().then(() => { if (tab === "inicio" || tab === "avisos") R(); else atualizaBadge(); }).catch(() => {});
@@ -296,4 +405,5 @@ document.addEventListener("visibilitychange", () => {
     R();
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (me) pushChecar().then(() => { if (tab === "inicio" || tab === "mais") R(); }).catch(() => {});
 })();

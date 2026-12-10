@@ -148,23 +148,46 @@ function savePerfil(){const n=pn.value.trim();if(!n)return alert("Informe o nome
 function niver(){const t=new Date();t.setHours(0,0,0,0);const l=S.members.filter(m=>m.birth).map(m=>{const[,mo,d]=m.birth.split("-").map(Number);let n=new Date(t.getFullYear(),mo-1,d);if(n<t)n=new Date(t.getFullYear()+1,mo-1,d);return{m,n,dias:Math.round((n-t)/864e5)}}).filter(x=>x.dias<=30).sort((a,b)=>a.dias-b.dias);return `<h3>Aniversariantes dos próximos 30 dias</h3>`+(l.length?`<div class="card">`+l.map(x=>`<div class="row"><span>${esc(x.m.name)}</span><span class="muted">${x.dias===0?"Hoje":x.n.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})}</span></div>`).join("")+`</div>`:`<div class="card muted">Nenhum aniversário nos próximos 30 dias.</div>`)}
 function shell(){
   const tabs=[["inicio","Início"],["escala","Escala"],["datas","Datas"],["arquivos","Arquivos"],["reunioes","Reuniões"],["mais","Mais"]];
-  const v={avisos:vAvisos,inicio:vInicio,escala:vEscala,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,mais:vMais}[tab]();
+  const v={registro:vRegistro,avisos:vAvisos,inicio:vInicio,escala:vEscala,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,mais:vMais}[tab]();
   const nl=naoLidas().length;
   return `<header><div class="who"><img class="emb" src="emblema.jpg" alt="" width="60" height="45"><div><h1>Ser</h1><p>${esc(me.name)} · ${ROLES[me.role]}</p></div><button class="bell" onclick="go('avisos')" aria-label="Avisos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" ${nl?"":"hidden"}>${nl}</span></button></div></header>
   <main>${v}</main>
   <nav>${tabs.map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}</nav>`;
 }
 function go(t){tab=t;R();window.scrollTo(0,0)}
+function pushCard(){return""}
+function pushConvite(){return""}
 // ---- avisos dentro do app: escala e falta de pessoas ----
 const vistosGet=()=>{try{return JSON.parse(localStorage.getItem("ser_vistos")||"[]")}catch(e){return[]}};
 const naoLidas=()=>{const v=vistosGet();return(S.notifs||[]).filter(n=>!v.includes(n.id))};
-function marcaLidos(ids){const v=vistosGet();ids.forEach(i=>{if(!v.includes(i))v.push(i)});try{localStorage.setItem("ser_vistos",JSON.stringify(v.slice(-200)))}catch(e){}}
+function marcaLidos(ids){
+  const v=vistosGet(),novos=ids.filter(i=>!v.includes(i));
+  novos.forEach(i=>v.push(i));
+  try{localStorage.setItem("ser_vistos",JSON.stringify(v.slice(-200)))}catch(e){}
+  const ks=(S.notifs||[]).filter(n=>novos.includes(n.id)&&n.k).map(n=>n.k);
+  if(ks.length&&typeof call==="function"&&token)call("avisos.lidos",{ks}).catch(()=>{});
+}
 function atualizaBadge(){const b=document.getElementById("badge");if(!b)return;const n=naoLidas().length;b.textContent=n;b.hidden=!n}
 function cardAviso(n,lido){
   const acao=n.type==="escala"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
     :n.act==="disp"?`<button class="btn sm gold" onclick="irDatas('${n.date}')">Marcar disponibilidade</button>`
     :canEdit()?`<button class="btn sm" onclick="irEscala('${n.date}')">Montar escala</button>`:"";
   return `<div class="aviso ${n.level}${lido?" lido":""}"><h4>${esc(n.title)}</h4><p>${esc(n.text)}</p><div class="acts">${acao}${lido?"":`<button class="btn sm ghost" onclick="dispensar('${n.id}')">Dispensar</button>`}</div></div>`;
+}
+// ---- registro de avisos (ADM e líder) ----
+let REG=null;
+async function abrirRegistro(){tab="registro";REG=null;R();window.scrollTo(0,0);try{REG=await call("avisos.registro")}catch(e){REG={erro:e.message}}R()}
+function hm(t){const m=String(t||"").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/);return m?m[3]+"/"+m[2]+" "+m[4]:(t||"-")}
+function vRegistro(){
+  if(!canEdit())return`<h2>Registro de avisos</h2><div class="card muted">Só ADM e líder.</div>`;
+  if(!REG)return`<h2>Registro de avisos</h2><p class="muted">Carregando...</p>`;
+  if(REG.erro)return`<h2>Registro de avisos</h2><div class="card muted">${esc(REG.erro)}</div>`;
+  const st=e=>e==="via push"?"notificação no celular":e==="enviado"?"e-mail enviado":e==="via lembrete"?"sai no lembrete por e-mail":e==="base"?"já existia, não enviado":e==="sem e-mail"?"sem e-mail cadastrado":(e||"").indexOf("falha")===0?"falhou: "+e.slice(7):"só no app";
+  const ps=p=>!p?"":/^enviado/.test(p)?"":p==="sem aparelho"?"":` · <span style="color:var(--er)">celular: ${esc(p.replace(/^falha: /,"falhou "))}</span>`;
+  return`<h2>Registro de avisos</h2><p class="muted">Avisos automáticos de escala e de falta de pessoas: vão como notificação no celular para quem ativou e por e-mail para quem não ativou. Mostra também se a pessoa abriu o aviso no app. E-mails que ainda podem ser enviados hoje: ${REG.cota}.</p>
+  <button class="btn ghost sm" onclick="abrirRegistro()">Atualizar</button>
+  <h3>Por pessoa</h3><div class="card">`+REG.pessoas.map(p=>`<div class="row" style="align-items:flex-start"><span><b>${esc(p.nome)}</b><br><span class="muted">Último aviso: ${hm(p.ultimo)}</span></span><span style="text-align:right;font-size:13px">${p.aparelhos?`<span style="color:var(--ok);font-weight:600">${p.aparelhos} ${p.aparelhos>1?"celulares":"celular"} com notificação</span>`:`<span class="muted">notificação não ativada</span>`}<br>${p.pushs||0} no celular · ${p.enviados} e-mails<br>${p.vistos} vistos no app${p.falhas?`<br><span style="color:var(--er)">${p.falhas} falhas</span>`:""}</span></div>`).join("")+`</div>
+  <h3>Últimos avisos</h3>`+(REG.recentes.length?`<div class="card">`+REG.recentes.map(x=>`<div class="row" style="align-items:flex-start"><span><b>${esc(x.nome)}</b> · ${esc(x.titulo||x.tipo)}<br><span class="muted">${hm(x.criado)} · ${esc(st(x.email))}</span>${ps(x.push)}</span><span class="tag" style="${x.visto?"":"background:var(--bd);color:var(--tx)"}">${x.visto?"Visto "+hm(x.visto):"Não visto"}</span></div>`).join("")+`</div>`:`<div class="card muted">Nenhum aviso registrado ainda.</div>`);
 }
 function irEscala(d){day=d;go("escala")}
 function irDatas(d){mesSel=mesDe(d);go("datas")}
@@ -198,7 +221,7 @@ function setDay(d){day=d;R()}
 function frase(){return `<div style="width:40px;height:3px;background:var(--au);margin:30px auto 14px"></div><p class="hd" style="text-align:center;margin:0 12px;font-size:17px;font-weight:600">Servir é a nossa forma de parecer com Jesus.</p><p class="muted" style="text-align:center;margin:4px 0 0">Lucas 22:27</p>`}
 function vInicio(){
   const k=days.find(d=>S.pub[d]&&Object.keys(S.scale[d]||{}).length);
-  let h=avisosTopo()+`<h2>Próxima escala</h2>`;
+  let h=pushConvite()+avisosTopo()+`<h2>Próxima escala</h2>`;
   if(!k)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div><button class="btn ghost block" onclick="go('datas')">Informar minha disponibilidade</button>`+frase();
   const sc=S.scale[k],mine=CARGOS.filter((c,i)=>sc[i]===me.id).map(c=>c[0]);
   h+=`<div class="card" style="border-top:4px solid var(--au)"><div class="hd" style="font-size:20px;font-weight:800;margin-bottom:6px">${fmt(k)}</div>`+(mine.length?`<p style="margin:0 0 6px"><span class="tag">Você serve</span> ${mine.join(", ")}</p>`:`<p class="muted" style="margin:0 0 6px">Você não está nesta escala.</p>`);
@@ -227,12 +250,12 @@ function vEscala(){
     h+=`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
     <button class="btn ${S.pub[day]?"ghost":"ok"} block" onclick="pub()">${S.pub[day]?"Reabrir escala":"Finalizar escala"}</button>`;
     const ids=[...new Set(Object.values(sc).filter(Boolean))];
-    if(ids.length&&!S.pub[day])h+=`<p class="muted">Os lembretes por e-mail só saem depois que você finalizar a escala.</p>`;
+    if(ids.length&&!S.pub[day])h+=`<p class="muted">Os avisos e lembretes só saem depois que você finalizar a escala.</p>`;
     if(ids.length&&S.pub[day]){
       h+=`<h3>Avisar pelo WhatsApp (opcional)</h3><div class="card">`+ids.map(id=>{
         const m=S.members.find(x=>x.id===id);const cg=Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");const f=m.name.split(" ")[0];
         const t=(p)=>`Olá, ${f}! ${p} você serve como ${cg}.${note?" Observação do líder: "+note:""}`;
-        return `<div class="row"><span>${esc(m.name)}</span><span><a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Amanhã ("+fmt(day)+")"))}">1 dia antes</a> <a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Hoje"))}">No dia</a></span></div>`}).join("")+`</div><p class="muted">Depois de finalizada, cada pessoa recebe por e-mail a data e a função, 1 dia antes e no dia. Os botões acima abrem o WhatsApp, se você quiser avisar na mão também.</p>`;
+        return `<div class="row"><span>${esc(m.name)}</span><span><a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Amanhã ("+fmt(day)+")"))}">1 dia antes</a> <a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Hoje"))}">No dia</a></span></div>`}).join("")+`</div><p class="muted">Depois de finalizada, cada pessoa recebe a data e a função, 1 dia antes e no dia: como notificação no celular (quem ativou) ou por e-mail. Os botões acima abrem o WhatsApp, se você quiser avisar na mão também.</p>`;
     }
   }else if(note)h+=`<div class="card"><b>Observações do líder</b><p style="margin:4px 0 0">${esc(note)}</p></div>`;
   return h;
@@ -277,7 +300,7 @@ function addM(){const t=mt.value.trim(),d=md.value;if(!t||!d)return alert("Preen
 
 function vMais(){
   const adm=canSee();
-  let h=vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
+  let h=pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
   <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`;
   if(adm){
     h+=`<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`);
