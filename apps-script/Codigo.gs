@@ -22,7 +22,9 @@ const SHEETS = {
 };
 const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum" };
 const MINS = ["follow", "som", "ilum"];
-const ROLES = ["admin", "pastor", "lider", "member", "inativo"];   // inativo = cadastro desativado pelo ADM
+// Líder de área (ser-v19): escala, aprova trocas e escreve o checklist só das funções da área dele.
+const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
+const ROLES = ["admin", "pastor", "lider", "member", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM
 const NUM = ["id", "membro", "kb", "de", "para"];
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -118,6 +120,10 @@ const validDate_ = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
 const validEmail_ = e => /^\S+@\S+\.\S+$/.test(String(e || "").trim());
 const ativos_ = mem => mem.filter(m => m.funcao !== "inativo");
 const minsDe_ = m => String(m.ministerios || "").split(",");
+const geral_ = m => ["admin", "lider"].includes(m.funcao);                      // ADM e líder geral: mexem em tudo
+const areaDe_ = m => geral_(m) ? Object.keys(CARGOS) : (AREAS[m.funcao] || []);  // funções que a pessoa pode escalar
+const podeCargo_ = (m, c) => areaDe_(m).includes(c);
+function needEscala_(me) { if (!areaDe_(me).length) fail_("Sem permissão", 403); }
 // Funções que a data precisa: [] = sem culto; vazio na planilha = todas
 function cargosDo_(ev) {
   const f = String((ev && ev.funcoes) || "");
@@ -241,6 +247,7 @@ const horaBr_ = t => { const m = String(t || "").match(/T(\d{2}):(\d{2})/); retu
 function notifs_(me, mem, eventos, scale, av) {
   mem = ativos_(mem);
   const see = me.funcao !== "member", hoje = today_(), amanha = today_(1), fim = today_(14), meus = minsDe_(me), out = [];
+  const seeVagas = see && !AREAS[me.funcao];   // líder de área: vagas da área dele e do ministério dele (como voluntário)
   // 0) convite: o líder (ou a escala automática) sugeriu a pessoa sem ela ter marcado disponibilidade. Vale mesmo em rascunho.
   const convs = {};
   scale.filter(x => x.membro === me.id && x.status === "pendente" && x.data >= hoje).forEach(x => (convs[x.data] = convs[x.data] || []).push(x));
@@ -264,12 +271,12 @@ function notifs_(me, mem, eventos, scale, av) {
     const abertas = cargosDo_(eventos.find(e => e.data === d)).filter(c => {
       if (scale.some(x => x.data === d && x.cargo === c)) return false;
       return !mem.some(m => minsDe_(m).includes(CARGOS[c]) && av.some(a => a.membro === m.id && a.data === d));
-    }).filter(c => see || meus.includes(CARGOS[c]));
+    }).filter(c => seeVagas || meus.includes(CARGOS[c]) || podeCargo_(me, c));
     if (!abertas.length) return;
     const euDisp = av.some(a => a.membro === me.id && a.data === d);
-    out.push({ id: "vaga:" + d + ":" + abertas.join("+"), k: "vaga:" + d + (d <= amanha ? ":urgente" : ":aviso"), type: "vaga", level: "alerta", date: d, act: (!see && !euDisp) ? "disp" : "",
+    out.push({ id: "vaga:" + d + ":" + abertas.join("+"), k: "vaga:" + d + (d <= amanha ? ":urgente" : ":aviso"), type: "vaga", level: "alerta", date: d, act: (!seeVagas && !euDisp) ? "disp" : "",
       title: "Sem pessoas disponíveis",
-      text: fmtBr_(d) + ": ninguém disponível para " + abertas.join(", ") + "." + (see ? "" : " Pode ajudar? Marque sua disponibilidade.") });
+      text: fmtBr_(d) + ": ninguém disponível para " + abertas.join(", ") + "." + (seeVagas || euDisp ? "" : " Pode ajudar? Marque sua disponibilidade.") });
   });
   // 3) reuniões: marcada (próximos 14 dias) e no dia
   rows_("Reunioes").filter(x => see || x.ministerio === "geral" || meus.includes(x.ministerio)).forEach(x => {
@@ -284,10 +291,10 @@ function notifs_(me, mem, eventos, scale, av) {
       out.push({ id: "disp:" + ym, k: "disp:" + ym, type: "disp", level: "info", date: ym + "-01", act: "disp", title: "Marque sua disponibilidade",
         text: "Já dá para marcar as datas de " + MESES[Number(ym.slice(5)) - 1] + ". Assim o líder monta a escala com tempo." });
   }
-  // 5) ADM e líder: sugeridos que ainda não confirmaram, a 2 dias ou menos do culto
-  if (["admin", "lider"].includes(me.funcao)) {
+  // 5) ADM e líder (e líder de área, só a área dele): sugeridos que ainda não confirmaram, a 2 dias ou menos do culto
+  if (areaDe_(me).length) {
     const lim = today_(2), pend = {};
-    scale.filter(x => x.status === "pendente" && x.data >= hoje && x.data <= lim).forEach(x => (pend[x.data] = pend[x.data] || []).push(x));
+    scale.filter(x => x.status === "pendente" && x.data >= hoje && x.data <= lim && podeCargo_(me, x.cargo)).forEach(x => (pend[x.data] = pend[x.data] || []).push(x));
     Object.keys(pend).forEach(d => {
       const l = pend[d], nm = id => ((mem.find(m => m.id === id) || {}).nome || "?").split(" ")[0];
       const ide = "pend:" + d + ":" + l.map(x => x.membro).sort().join("+");
@@ -302,7 +309,7 @@ function notifs_(me, mem, eventos, scale, av) {
     if (t.status === "aberta" && podeAssumir_(me, t, scale))
       out.push({ id: "troca:" + t.id, k: "troca:" + t.id, type: "troca", level: "alerta", date: t.data, act: "assumir", tid: t.id, title: "Pedido de troca",
         text: nm(t.de) + " precisa de alguém para " + t.cargo + " em " + quando + "." + (t.motivo ? " Motivo: " + t.motivo + "." : "") + " Você pode assumir?" });
-    if (t.status === "aguardando" && ["admin", "lider"].includes(me.funcao))
+    if (t.status === "aguardando" && podeCargo_(me, t.cargo))
       out.push({ id: "troca:" + t.id + ":ok", k: "troca:" + t.id + ":ok", type: "troca", level: "alerta", date: t.data, act: "aprovar", tid: t.id, title: "Troca para aprovar",
         text: nm(t.para) + " quer assumir " + t.cargo + " no lugar de " + nm(t.de) + " em " + quando + "." });
   });
@@ -442,7 +449,7 @@ function state_(me) {
         status: open ? Object.fromEntries(scale.filter(s => s.data === e.data && s.status).map(s => [s.cargo, s.status])) : {} };
     }),
     recusas: see ? rows_("Recusas").filter(x => x.data >= today).map(x => ({ date: x.data, cargo: x.cargo, membro: x.membro, motivo: x.motivo, tipo: x.tipo })) : [],
-    trocas: rows_("Trocas").filter(t => t.data >= today && (t.status === "aberta" || t.status === "aguardando") && (adm || t.de === me.id || t.para === me.id || podeAssumir_(me, t, scale)))
+    trocas: rows_("Trocas").filter(t => t.data >= today && (t.status === "aberta" || t.status === "aguardando") && (podeCargo_(me, t.cargo) || t.de === me.id || t.para === me.id || podeAssumir_(me, t, scale)))
       .map(t => ({ id: t.id, date: t.data, cargo: t.cargo, de: t.de, deName: nome(t.de), para: t.para || null, paraName: t.para ? nome(t.para) : "", status: t.status, motivo: t.motivo, posso: t.status === "aberta" && podeAssumir_(me, t, scale) })),
     checklist: Object.fromEntries(rows_("Checklist").filter(c => CARGOS[c.cargo]).map(c => [c.cargo, String(c.itens || "").split("\n").map(x => x.trim()).filter(Boolean)])),
     mine: av.filter(a => a.membro === me.id).map(a => a.data),
@@ -462,14 +469,21 @@ function availSet_(me, r) {
   return true;
 }
 function eventPut_(me, r) {
-  need_(me, ["admin", "lider"]);
+  needEscala_(me);
   const d = r.date;
   if (!validDate_(d)) fail_("Data inválida", 400);
+  const area = !geral_(me), evAntes = rows_("Eventos").find(e => e.data === d);
+  if (area) {   // líder de área: só as funções da área dele; título, observação, funções do dia e finalizar ficam como estão
+    if (d < today_()) fail_("Data inválida", 400);
+    const e = evAntes || { titulo: "", publicado: "", obs: "", funcoes: "" };
+    r = Object.assign({}, r, { title: e.titulo, published: e.publicado === "1", note: e.obs, funcoes: e.funcoes });
+  }
   const mem = rows_("Membros"), todas = rows_("Escala"), antes = todas.filter(s => s.data === d), sc = todas.filter(s => s.data !== d);
+  if (area) antes.filter(s => !podeCargo_(me, s.cargo)).forEach(s => sc.push(s));   // as outras áreas não mudam
   const av = rows_("Disponibilidade"), agora = nowStr_();
   let convites = 0;
   Object.keys(r.scale || {}).forEach(c => {
-    if (!CARGOS[c] || !r.scale[c]) return;
+    if (!CARGOS[c] || !r.scale[c] || !podeCargo_(me, c)) return;
     const m = mem.find(x => x.id === Number(r.scale[c]));
     if (!m || m.funcao === "inativo" || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
     const velho = antes.find(s => s.cargo === c && s.membro === m.id);
@@ -487,7 +501,8 @@ function eventPut_(me, r) {
   write_("Eventos", evs);
   write_("Escala", sc);
   if (convites) avisosAuto_(true, null, n => n.type === "convite" && n.date === d);   // convite sai na hora
-  if (r.published) {   // escala finalizada depois do horário padrão: avisa na hora
+  if (r.published && area) avisosAuto_(true, d);   // líder de área mudou escala já finalizada: quem entrou recebe na hora
+  if (r.published && !area) {   // escala finalizada depois do horário padrão: avisa na hora
     const h = Number(Utilities.formatDate(new Date(), TZ, "H"));
     if (d === today_(1) && h >= 9) remind_(1, "D-1");
     if (d === today_() && h >= 7) remind_(0, "D0");
@@ -577,7 +592,7 @@ function suggestionAdd_(me, r) {
 // Prioridade: quem serviu menos nos últimos 6 meses; depois quem está há mais tempo sem servir;
 // evita a mesma pessoa em cultos seguidos (até 4 dias) e procura variar a função; 1 função por pessoa no dia.
 function escalaAuto_(me, r) {
-  need_(me, ["admin", "lider"]);
+  needEscala_(me);   // líder de área: só preenche as funções da área dele
   const hoje = today_(), desde = today_(-180);
   const datas = [...new Set((r.dates || []).filter(d => validDate_(d) && d >= hoje))].sort().slice(0, 40);
   const mem = ativos_(rows_("Membros")), av = rows_("Disponibilidade");
@@ -599,7 +614,7 @@ function escalaAuto_(me, r) {
     const precisa = cargosDo_(ev);
     if (!precisa.length) return;               // sem culto
     const usados = new Set(sc.concat(novos).filter(s => s.data === d).map(s => s.membro));
-    const livres = precisa.filter(c => !sc.concat(novos).some(s => s.data === d && s.cargo === c));
+    const livres = precisa.filter(c => podeCargo_(me, c) && !sc.concat(novos).some(s => s.data === d && s.cargo === c));
     const cand = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && av.some(a => a.membro === m.id && a.data === d));
     // sem ninguém disponível: sugere alguém do ministério (menos quem já recusou esta data); a pessoa confirma pelo app
     const sugest = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && !recusou.some(x => x.membro === m.id && x.data === d));
@@ -637,7 +652,7 @@ function escalaSair_(me, r) {
   const tr = rows_("Trocas"), velhas = tr.filter(t => t.data === d && t.de === me.id && (t.status === "aberta" || t.status === "aguardando"));
   if (velhas.length) write_("Trocas", tr.map(t => velhas.includes(t) ? Object.assign(t, { status: "cancelada" }) : t));
   const texto = me.nome + (sugestao ? " recusou a sugestão para " : " não vai poder servir em ") + fmtBr_(d) + " (" + cargos + ")." + (motivo ? " Motivo: " + motivo : "") + " Escolha outra pessoa na escala.";
-  const lideres = ativos_(rows_("Membros")).filter(m => ["admin", "lider"].includes(m.funcao) && m.id !== me.id).map(m => m.id);
+  const lideres = ativos_(rows_("Membros")).filter(m => m.id !== me.id && meus.some(s => podeCargo_(m, s.cargo))).map(m => m.id);   // ADM, líder e líder da área
   avisa_(lideres, { title: sugestao ? "Sugestão recusada" : "Troca na escala", body: texto, tag: "saida:" + d + ":" + me.id, url: "./?aba=escala" }, "saida", d);
   return true;
 }
@@ -674,9 +689,9 @@ function trocaAssumir_(me, r) {
   const tr = rows_("Trocas"), t = tr.find(x => x.id === Number(r.id));
   if (!t || t.status !== "aberta" || t.data < today_()) fail_("Este pedido de troca não está mais aberto.", 409);
   if (!podeAssumir_(me, t, rows_("Escala"))) fail_("Você não pode assumir esta troca (é de outro ministério ou você já serve neste dia).", 403);
-  if (["admin", "lider"].includes(me.funcao)) { t.para = me.id; aplicaTroca_(t, tr); return { aprovada: true }; }   // líder assumindo: já vale
+  if (podeCargo_(me, t.cargo)) { t.para = me.id; aplicaTroca_(t, tr); return { aprovada: true }; }   // líder (ou líder da área) assumindo: já vale
   write_("Trocas", tr.map(x => x.id === t.id ? Object.assign(x, { para: me.id, status: "aguardando" }) : x));
-  avisosAuto_(true, null, n => n.k === "troca:" + t.id + ":ok");   // ADM e líderes recebem para aprovar
+  avisosAuto_(true, null, n => n.k === "troca:" + t.id + ":ok");   // ADM, líder e líder da área recebem para aprovar
   return { aprovada: false };
 }
 function aplicaTroca_(t, tr) {
@@ -693,10 +708,10 @@ function aplicaTroca_(t, tr) {
   avisa_([t.para], { title: "Troca aprovada", body: "Agora você serve como " + t.cargo + " em " + quando + ", no lugar de " + nm(t.de) + ".", tag: "trocaok:" + t.id, url: "./?aba=inicio" }, "troca", t.data);
   avisa_([t.de], { title: "Troca aprovada", body: nm(t.para) + " vai servir como " + t.cargo + " em " + quando + " no seu lugar. Você saiu da escala deste dia.", tag: "trocaok:" + t.id, url: "./?aba=inicio" }, "troca", t.data);
 }
-function trocaDecidir_(me, r) {   // ADM e líder: aprovar ou não
-  need_(me, ["admin", "lider"]);
+function trocaDecidir_(me, r) {   // ADM, líder e líder da área: aprovar ou não
   const tr = rows_("Trocas"), t = tr.find(x => x.id === Number(r.id));
   if (!t || t.status !== "aguardando") fail_("Esta troca não está aguardando aprovação.", 409);
+  if (!podeCargo_(me, t.cargo)) fail_("Sem permissão", 403);
   if (r.aprovar) { aplicaTroca_(t, tr); return true; }
   write_("Trocas", tr.map(x => x.id === t.id ? Object.assign(x, { para: "", status: "aberta" }) : x));   // volta a ficar aberta para outra pessoa
   avisa_([t.para], { title: "Troca não aprovada", body: "O líder não aprovou você assumir " + t.cargo + " em " + fmtBr_(t.data) + ". Obrigado pela disposição!", tag: "trocano:" + t.id + ":" + t.para, url: "./?aba=inicio" }, "troca", t.data);
@@ -705,15 +720,15 @@ function trocaDecidir_(me, r) {   // ADM e líder: aprovar ou não
 function trocaCancelar_(me, r) {
   const tr = rows_("Trocas"), t = tr.find(x => x.id === Number(r.id));
   if (!t || (t.status !== "aberta" && t.status !== "aguardando")) fail_("Este pedido já foi encerrado.", 409);
-  if (t.de !== me.id && !["admin", "lider"].includes(me.funcao)) fail_("Sem permissão", 403);
+  if (t.de !== me.id && !podeCargo_(me, t.cargo)) fail_("Sem permissão", 403);
   write_("Trocas", tr.map(x => x.id === t.id ? Object.assign(x, { status: "cancelada" }) : x));
   return true;
 }
 
-// ---------- Checklist por função (ADM e líder escrevem; quem serve marca no próprio celular) ----------
+// ---------- Checklist por função (ADM, líder e líder da área escrevem; quem serve marca no próprio celular) ----------
 function checklistSet_(me, r) {
-  need_(me, ["admin", "lider"]);
   if (!CARGOS[r.cargo]) fail_("Função inválida", 400);
+  if (!podeCargo_(me, r.cargo)) fail_("Sem permissão", 403);   // líder de área: só o das funções dele
   const itens = (r.itens || []).map(x => String(x).trim().slice(0, 150)).filter(Boolean).slice(0, 30);
   const all = rows_("Checklist").filter(c => c.cargo !== r.cargo);
   if (itens.length) all.push({ cargo: r.cargo, itens: itens.join("\n") });
@@ -777,7 +792,7 @@ function emProjecao_(me) {
   const datas = rows_("Eventos").filter(e => e.publicado === "1" && e.data >= hoje && e.data <= fim).map(e => e.data);
   return rows_("Escala").some(s => s.cargo === "Projeção" && s.membro === me.id && datas.includes(s.data));
 }
-function canHol_(me) { return ["admin", "lider"].includes(me.funcao) || emProjecao_(me); }
+function canHol_(me) { return geral_(me) || me.funcao === "lider_proj" || emProjecao_(me); }
 function fileHolyrics_(me, r) {   // ADM, líder ou quem está na Projeção; copia para a pasta do Holyrics (sincronizada no computador do culto)
   if (!canHol_(me)) fail_("O envio ao Holyrics é só para quem está escalado na Projeção, para o líder e para o ADM", 403);
   const all = rows_("Arquivos"), row = all.find(x => x.id === Number(r.id));

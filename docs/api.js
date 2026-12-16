@@ -315,7 +315,7 @@ async function pedirTroca(d, cargo, btn) {
 async function assumirTroca(id, btn) {
   if (busy) return;
   const t = (S.trocas || []).find(x => x.id === id);
-  if (t && !confirm("Assumir " + t.cargo + " em " + fmtTxt(t.date) + " no lugar de " + t.deName + "?" + (canEdit() ? "" : " O líder precisa aprovar."))) return;
+  if (t && !confirm("Assumir " + t.cargo + " em " + fmtTxt(t.date) + " no lugar de " + t.deName + "?" + (podeCargo(t.cargo) ? "" : " O líder precisa aprovar."))) return;
   busy = true; trava(btn, "Enviando...");
   try { const r = await call("troca.assumir", { id }); await carregar(); alert(r.aprovada ? "Pronto! A troca já vale: você está na escala." : "Obrigado! O líder vai aprovar a troca e você recebe um aviso."); }
   catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
