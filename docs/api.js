@@ -2,7 +2,7 @@
 const TK = "ser_token";
 let token = null, codeFor = "", codeMail = "", offline = false;
 try { token = localStorage.getItem(TK); } catch (e) {}
-S = { members: [], avail: {}, scale: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], nid: 10 };
+S = { members: [], avail: {}, scale: {}, status: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], recusas: [], trocas: [], checklist: {}, nid: 10 };
 me = null;
 
 const KIND = { "Imagens": "Imagem", "Vídeos": "Vídeo", "Áudios": "Áudio" };
@@ -43,7 +43,7 @@ async function carregar() {
   me = toM(s.me);
   S.members = s.members.map(m => m.id === me.id ? me : toM(m));
   if (!S.members.includes(me)) S.members.push(me);
-  S.avail = {}; S.scale = {}; S.notes = {}; S.pub = {}; S.funcs = {}; S.extra = [];
+  S.avail = {}; S.scale = {}; S.status = {}; S.notes = {}; S.pub = {}; S.funcs = {}; S.extra = [];
   s.events.forEach(e => {
     if (e.funcoes) S.funcs[e.date] = e.funcoes;
     if (e.title && e.title !== holiday(e.date)) S.extra.push({ date: e.date, title: e.title });
@@ -52,7 +52,11 @@ async function carregar() {
     const sc = {};
     Object.entries(e.scale || {}).forEach(([c, id]) => { const i = cargoIdx(c); if (i >= 0) sc[i] = id; });
     if (Object.keys(sc).length) S.scale[e.date] = sc;
+    const st = {};
+    Object.entries(e.status || {}).forEach(([c, v]) => { const i = cargoIdx(c); if (i >= 0) st[i] = v; });
+    if (Object.keys(st).length) S.status[e.date] = st;
   });
+  S.recusas = s.recusas || []; S.trocas = s.trocas || []; S.checklist = s.checklist || {};
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
   S.convite = s.convite;
@@ -235,10 +239,14 @@ function evBody(d) {
 }
 const putEv = d => enfileira("ev:" + d, () => call("event.put", evBody(d)));   // sempre com o estado mais recente do dia
 async function setS(i, v) {
-  S.scale[day] = S.scale[day] || {};
-  v ? S.scale[day][i] = +v : delete S.scale[day][i];
+  const d = day;
+  S.scale[d] = S.scale[d] || {};
+  v ? S.scale[d][i] = +v : delete S.scale[d][i];
+  S.status[d] = S.status[d] || {}; delete S.status[d][i];
+  const convite = v && !(S.avail[+v] || []).includes(d);   // sem disponibilidade: o servidor manda o convite
+  if (convite) S.status[d][i] = "pendente";
   R();
-  try { await putEv(day); } catch (e) { falha(e); }
+  try { await putEv(d); if (convite) { await carregar(); R(); } } catch (e) { falha(e); }
 }
 async function setN(v) { S.notes[day] = v; try { await putEv(day); } catch (e) { falha(e); } }
 async function pub() {
@@ -262,10 +270,11 @@ async function autoEscala(datas, btn) {
   if (!vagas.length) return alert("As datas escolhidas já estão finalizadas. Toque em Reabrir escala para mudar.");
   busy = true; trava(btn, "Montando...");
   try {
-    const r = await call("escala.auto", { dates: vagas });
+    const sugerir = !!(document.getElementById("asug") || {}).checked;
+    const r = await call("escala.auto", { dates: vagas, sugerir });
     await carregar();
     const falta = r.datas.filter(x => x.faltou.length).map(x => fmtTxt(x.date) + ": " + x.faltou.join(", "));
-    alert(r.total ? r.total + (r.total > 1 ? " funções preenchidas." : " função preenchida.") + " Confira e toque em Finalizar escala em cada dia." + (falta.length ? "\n\nSem ninguém disponível:\n" + falta.join("\n") : "")
+    alert(r.total ? r.total + (r.total > 1 ? " funções preenchidas." : " função preenchida.") + (r.sugeridos ? " " + r.sugeridos + (r.sugeridos > 1 ? " pessoas foram sugeridas" : " pessoa foi sugerida") + " sem ter marcado disponibilidade e já " + (r.sugeridos > 1 ? "receberam" : "recebeu") + " o convite para confirmar." : "") + " Confira e toque em Finalizar escala em cada dia." + (falta.length ? "\n\nSem ninguém " + (sugerir ? "no ministério" : "disponível") + ":\n" + falta.join("\n") : "")
       : "Nada para preencher: as funções já estão escolhidas ou ninguém marcou disponibilidade." + (falta.length ? "\n\nSem ninguém disponível:\n" + falta.join("\n") : ""));
   } catch (e) { alert(e.message); }
   finally { busy = false; R(); }
@@ -282,6 +291,63 @@ async function naoPosso(d) {
   const motivo = prompt("Você vai sair da escala de " + fmtTxt(d) + " e o líder será avisado na hora.\n\nQuer contar o motivo? (opcional)", "");
   if (motivo === null) return;
   try { await call("escala.sair", { date: d, motivo }); await carregar(); alert("Pronto. O líder foi avisado para escolher outra pessoa."); R(); } catch (e) { alert(e.message); }
+}
+// Convite / confirmação: "Confirmar" ou "Não posso"
+async function responder(d, sim, btn) {
+  if (busy) return;
+  let motivo = "";
+  if (!sim) { motivo = prompt("Você vai sair da escala de " + fmtTxt(d) + " e o líder será avisado na hora.\n\nQuer contar o motivo? (opcional)", ""); if (motivo === null) return; }
+  busy = true; trava(btn, sim ? "Confirmando..." : "Enviando...");
+  try { await call("escala.responder", { date: d, sim, motivo }); await carregar(); alert(sim ? "Obrigado! Sua participação está confirmada." : "Pronto. O líder foi avisado para escolher outra pessoa."); }
+  catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
+  finally { busy = false; R(); }
+}
+// Troca de escala
+async function pedirTroca(d, cargo, btn) {
+  if (busy) return;
+  const motivo = prompt("Pedir troca de " + cargo + " em " + fmtTxt(d) + "?\n\nO pedido vai para quem é do mesmo ministério e está livre neste dia. Quando alguém assumir, o líder aprova. Até lá, você continua na escala.\n\nMotivo (opcional):", "");
+  if (motivo === null) return;
+  busy = true; trava(btn, "Enviando...");
+  try { const r = await call("troca.pedir", { date: d, cargo, motivo }); await carregar(); alert(r.avisados ? "Pedido enviado para " + r.avisados + (r.avisados > 1 ? " pessoas." : " pessoa.") + " Você recebe um aviso quando a troca for aprovada." : "Pedido registrado, mas ninguém do ministério está livre neste dia. Fale com o líder."); }
+  catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+async function assumirTroca(id, btn) {
+  if (busy) return;
+  const t = (S.trocas || []).find(x => x.id === id);
+  if (t && !confirm("Assumir " + t.cargo + " em " + fmtTxt(t.date) + " no lugar de " + t.deName + "?" + (canEdit() ? "" : " O líder precisa aprovar."))) return;
+  busy = true; trava(btn, "Enviando...");
+  try { const r = await call("troca.assumir", { id }); await carregar(); alert(r.aprovada ? "Pronto! A troca já vale: você está na escala." : "Obrigado! O líder vai aprovar a troca e você recebe um aviso."); }
+  catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
+  finally { busy = false; R(); }
+}
+async function decidirTroca(id, aprovar, btn) {
+  if (busy) return;
+  busy = true; trava(btn, "Salvando...");
+  try { await call("troca.decidir", { id, aprovar }); await carregar(); alert(aprovar ? "Troca aprovada. As duas pessoas foram avisadas." : "Troca não aprovada. O pedido volta a ficar aberto para outra pessoa."); }
+  catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
+  finally { busy = false; R(); }
+}
+async function cancelarTroca(id, btn) {
+  if (busy || !confirm("Cancelar o pedido de troca? Você continua na escala.")) return;
+  busy = true; trava(btn, "Cancelando...");
+  try { await call("troca.cancelar", { id }); await carregar(); } catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+// Checklist por função (ADM e líder)
+async function salvaChecklist(btn) {
+  if (busy) return;
+  const c = document.getElementById("ckc").value, itens = document.getElementById("ckt").value.split("\n").map(x => x.trim()).filter(Boolean);
+  busy = true; trava(btn, "Salvando...");
+  try { await call("checklist.set", { cargo: c, itens }); await carregar(); ckCargo = c; alert(itens.length ? "Checklist de " + c + " salvo." : "Checklist de " + c + " apagado."); }
+  catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+// Participação no mês
+async function carregaPart(m) {
+  PART = { mes: m, carregando: true }; R();
+  try { PART = Object.assign(await call("participacao", { mes: m }), { mes: m }); } catch (e) { PART = { mes: m, erro: e.message }; }
+  R();
 }
 async function delEv(d) { try { await call("event.del", { date: d }); await carregar(); R(); } catch (e) { alert(e.message); } }
 

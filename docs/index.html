@@ -178,7 +178,11 @@ function marcaLidos(ids){
 }
 function atualizaBadge(){const b=document.getElementById("badge");if(!b)return;const n=naoLidas().length;b.textContent=n;b.hidden=!n}
 function cardAviso(n,lido){
-  const acao=n.type==="escala"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
+  const acao=n.act==="confirmar"?`<button class="btn sm ok" onclick="responder('${n.date}',true,this)">Confirmar</button><button class="btn sm ghost" onclick="responder('${n.date}',false,this)">Não posso</button>`
+    :n.act==="assumir"?`<button class="btn sm gold" onclick="assumirTroca(${+n.tid},this)">Eu assumo</button>`
+    :n.act==="aprovar"?`<button class="btn sm ok" onclick="decidirTroca(${+n.tid},true,this)">Aprovar</button><button class="btn sm ghost" onclick="decidirTroca(${+n.tid},false,this)">Não aprovar</button>`
+    :n.type==="pendente"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
+    :n.type==="escala"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
     :n.type==="reuniao"?`<button class="btn sm" onclick="go('reunioes')">Ver reuniões</button>`
     :n.act==="disp"?`<button class="btn sm gold" onclick="irDatas('${n.date}')">Marcar disponibilidade</button>`
     :canEdit()?`<button class="btn sm" onclick="irEscala('${n.date}')">Montar escala</button>`:"";
@@ -205,8 +209,72 @@ function irDatas(d){mesSel=mesDe(d);go("datas")}
 const meusCargos=d=>precisa(d).concat(CARGOS.map((c,i)=>i)).filter((i,k,a)=>a.indexOf(i)===k).filter(i=>(S.scale[d]||{})[i]===me.id).map(i=>CARGOS[i][0]);
 function textoEscala(d){const sc=S.scale[d]||{};return `Escala do Ser: ${fmtTxt(d)}\n`+precisa(d).map(i=>{const m=S.members.find(x=>x.id===sc[i]);return `${CARGOS[i][0]}: ${m?m.name:"—"}`}).join("\n")+(S.notes[d]?`\nObservação do líder: ${S.notes[d]}`:"")+"\n\n“Aquele que quer ser o maior, seja o que serve.”"}
 function botoesEscala(d){
-  const eu=meusCargos(d),futuro=d>=hojeL();
-  return `<div class="acts2">${eu.length&&futuro?`<button class="btn sm gold" onclick="agenda('${d}')">Adicionar à agenda</button>`:""}<button class="btn sm ghost" onclick="compartilhar('${d}')">Compartilhar escala</button>${eu.length&&futuro?`<button class="btn sm ghost" onclick="naoPosso('${d}')">Não vou poder ir</button>`:""}</div>`;
+  const eu=meusCargos(d),futuro=d>=hojeL(),meusIx=meusIdx(d),st=meusIx.map(i=>stDe(d,i));
+  const falta=eu.length&&futuro&&st.some(x=>x!=="ok"),conv=st.includes("pendente");
+  const trocas=(S.trocas||[]).filter(t=>t.date===d&&t.de===me.id);
+  let h=`<div class="acts2">`;
+  if(falta)h+=`<button class="btn sm ok" onclick="responder('${d}',true,this)">${conv?"Confirmar":"Confirmar presença"}</button>`;
+  if(eu.length&&futuro&&!conv)h+=`<button class="btn sm gold" onclick="agenda('${d}')">Adicionar à agenda</button>`;
+  h+=`<button class="btn sm ghost" onclick="compartilhar('${d}')">Compartilhar escala</button>`;
+  if(eu.length&&futuro&&!conv)eu.filter(c=>!trocas.some(t=>t.cargo===c)).forEach(c=>{h+=`<button class="btn sm ghost" onclick="pedirTroca('${d}','${esc(c)}',this)">Pedir troca${eu.length>1?" ("+esc(c)+")":""}</button>`});
+  if(eu.length&&futuro)h+=`<button class="btn sm ghost" onclick="${conv?`responder('${d}',false,this)`:`naoPosso('${d}')`}">${conv?"Não posso":"Não vou poder ir"}</button>`;
+  h+=`</div>`;
+  if(eu.length&&futuro&&!falta&&!conv)h+=`<p class="muted" style="margin:8px 0 0">✓ Você confirmou sua participação.</p>`;
+  trocas.forEach(t=>{h+=`<div class="row" style="margin-top:6px"><span class="muted">Troca de ${esc(t.cargo)}: ${t.status==="aguardando"?esc(t.paraName)+" quer assumir, falta o líder aprovar":"aguardando alguém assumir"}</span><button class="btn sm ghost" onclick="cancelarTroca(${+t.id},this)">Cancelar pedido</button></div>`});
+  return h;
+}
+const meusIdx=d=>Object.keys(S.scale[d]||{}).filter(i=>(S.scale[d]||{})[i]===me.id).map(Number);
+// ---- confirmações (ser-v17): "" = escalado entre disponíveis, ainda sem confirmar; pendente = sugerido; ok = confirmou ----
+const stDe=(d,i)=>((S.status||{})[d]||{})[i]||"";
+const ST={ok:["Confirmado","var(--okbg)"],pendente:["A confirmar","#FDE68A"],"":["Sem resposta","var(--bd)"]};
+function tagSt(d,i){const t=ST[stDe(d,i)]||ST[""];return `<span class="tag" style="background:${t[1]};color:var(--tx);font-weight:500">${t[0]}</span>`}
+function painelConf(){
+  const l=days.filter(d=>!semCulto(d)&&Object.keys(S.scale[d]||{}).length).slice(0,6);
+  const aguard=(S.trocas||[]).filter(t=>t.status==="aguardando");
+  let h="";
+  if(canEdit()&&aguard.length)h+=`<div class="card" style="border-color:var(--au)"><b>Trocas para aprovar</b>`+aguard.map(t=>`<div class="row" style="align-items:flex-start"><span>${fmt(t.date)}<br><span class="muted">${esc(t.paraName)} quer assumir ${esc(t.cargo)} no lugar de ${esc(t.deName)}${t.motivo?" · Motivo: "+esc(t.motivo):""}</span></span><span style="display:flex;flex-direction:column;gap:6px"><button class="btn sm ok" onclick="decidirTroca(${+t.id},true,this)">Aprovar</button><button class="btn sm ghost" onclick="decidirTroca(${+t.id},false,this)">Não aprovar</button></span></div>`).join("")+`</div>`;
+  if(!l.length)return h;
+  return h+`<details class="sw" id="painel"><summary><b>Painel de confirmações</b></summary><p class="muted" style="margin:8px 0">Quem confirmou, quem foi sugerido e ainda não respondeu e quem recusou, nos próximos cultos. Toque numa data para abrir.</p>`+l.map(d=>{
+    const ix=Object.keys(S.scale[d]),c={ok:0,pendente:0,"":0};ix.forEach(i=>{c[stDe(d,i)]=(c[stDe(d,i)]||0)+1});
+    const rc=(S.recusas||[]).filter(x=>x.date===d).length;
+    return `<button class="day" onclick="setDay('${d}')"><span>${fmt(d)}${S.pub[d]?"":" · rascunho"}</span><span style="font-size:13px;text-align:right">✓ ${c.ok} confirmado${c.ok===1?"":"s"}${c.pendente?`<br>${c.pendente} a confirmar`:""}${c[""]?`<br>${c[""]} sem resposta`:""}${rc?`<br><span style="color:var(--er)">${rc} recusou</span>`:""}</span></button>`}).join("")+`</details>`;
+}
+function recusasDia(d){
+  const l=(S.recusas||[]).filter(x=>x.date===d);if(!l.length)return"";
+  const nm=id=>(S.members.find(m=>m.id===id)||{}).name||"?",tp={sugestao:"recusou a sugestão",saida:"não vai poder ir",troca:"trocou"};
+  return `<div class="card"><b>Recusas e trocas neste dia</b>`+l.map(x=>`<div class="row"><span>${esc(nm(x.membro))} · ${esc(x.cargo)}<br><span class="muted">${tp[x.tipo]||"saiu"}${x.motivo?" · "+esc(x.motivo):""}</span></span></div>`).join("")+`</div>`;
+}
+function trocasAbertas(){
+  const l=(S.trocas||[]).filter(t=>t.posso);if(!l.length)return"";
+  return `<div class="card" style="border-color:var(--au)"><b>Pedidos de troca</b><p class="muted" style="margin:2px 0 0">Alguém do seu ministério precisa de substituto. Se você puder, toque em Eu assumo${canEdit()?"":" e o líder aprova"}.</p>`+l.map(t=>`<div class="row"><span>${fmt(t.date)}<br><span class="muted">${esc(t.cargo)} · no lugar de ${esc(t.deName)}${t.motivo?" · "+esc(t.motivo):""}</span></span><button class="btn sm gold" onclick="assumirTroca(${+t.id},this)">Eu assumo</button></div>`).join("")+`</div>`;
+}
+// ---- checklist por função: cada pessoa marca no próprio celular ----
+const ckGet=()=>{try{return JSON.parse(localStorage.getItem("ser_ck")||"{}")}catch(e){return{}}};
+function ckSet(el){const o=ckGet(),h=hojeL();Object.keys(o).forEach(k=>{if(k.slice(0,10)<h)delete o[k]});if(el.checked)o[el.dataset.k]=1;else delete o[el.dataset.k];try{localStorage.setItem("ser_ck",JSON.stringify(o))}catch(e){}}
+function checklistCard(){
+  const d=days.find(x=>S.pub[x]&&meusCargos(x).length);if(!d)return"";
+  const cs=meusCargos(d).filter(c=>((S.checklist||{})[c]||[]).length);if(!cs.length)return"";
+  const o=ckGet();let n=0;
+  return `<div class="card"><h3 style="margin:0 0 4px">Checklist · ${fmt(d)}</h3>`+cs.map(c=>`<p style="margin:10px 0 4px"><b>${esc(c)}</b></p>`+S.checklist[c].map(it=>{const k=d+"|"+c+"|"+it,id="ck"+(n++);return `<div class="chk"><input type="checkbox" id="${id}" data-k="${esc(k)}" ${o[k]?"checked":""} onchange="ckSet(this)"><label for="${id}">${esc(it)}</label></div>`}).join("")).join("")+`<p class="muted" style="margin:4px 0 0">As marcações ficam só neste celular.</p></div>`;
+}
+let ckCargo=CARGOS[0][0];
+function ckEditor(){
+  const l=(S.checklist||{})[ckCargo]||[];
+  return `<h3>Checklist por função</h3><div class="sw"><p class="muted" style="margin:0 0 8px">Escreva o que cada função precisa fazer antes do culto, um item por linha. Quem estiver escalado vê a lista no Início e marca no próprio celular.</p><label for="ckc">Função</label><select id="ckc" style="width:100%;margin:4px 0 10px" onchange="ckCargo=this.value;R()">${CARGOS.map(([c])=>`<option value="${esc(c)}" ${c===ckCargo?"selected":""}>${esc(c)}${((S.checklist||{})[c]||[]).length?" ("+S.checklist[c].length+")":""}</option>`).join("")}</select><label for="ckt">Itens (um por linha)</label><textarea id="ckt" rows="6" placeholder="Ex.: Ligar o projetor 1 hora antes&#10;Conferir as letras no Holyrics">${esc(l.join("\n"))}</textarea><button class="btn block" onclick="salvaChecklist(this)">Salvar checklist</button></div>`;
+}
+// ---- contagem de participação ----
+let PART=null;
+const mesAnt=(m,k)=>{const x=new Date(+m.slice(0,4),+m.slice(5,7)-1-k,15);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")};
+function partView(){
+  const atual=hojeL().slice(0,7),ms=[mesAnt(atual,2),mesAnt(atual,1),atual];
+  let h=`<h3>Participação</h3><div class="chips">${ms.map(m=>`<button class="chip ${PART&&PART.mes===m?"on":""}" onclick="carregaPart('${m}')">${cap(NM[+m.slice(5,7)-1])}${m.slice(0,4)!==atual.slice(0,4)?" "+m.slice(2,4):""}</button>`).join("")}</div>`;
+  if(!PART)return h+`<div class="card muted">${canSee()?"Toque num mês para ver quantas vezes cada pessoa serviu (escalas finalizadas). Ajuda a dividir melhor.":"Toque num mês para ver quantas vezes você serviu."}</div>`;
+  if(PART.carregando)return h+`<p class="muted">Carregando...</p>`;
+  if(PART.erro)return h+`<div class="card muted">${esc(PART.erro)}</div>`;
+  const nm=nomeMes(PART.mes),ps=PART.pessoas||[];
+  if(!canSee()){const p=ps[0]||{vezes:0,feitas:0};return h+`<div class="card">Em ${nm} você ${p.vezes?`está em <b>${p.vezes}</b> ${p.vezes>1?"escalas":"escala"}${p.feitas&&p.feitas<p.vezes?` (${p.feitas} já ${p.feitas===1?"feita":"feitas"})`:""}`:"ainda não está em nenhuma escala"}. Obrigado por servir!</div>`}
+  const fn=o=>Object.entries(o||{}).map(([c,n])=>c+(n>1?" ×"+n:"")).join(", ");
+  return h+`<p class="muted" style="margin:0 0 8px">${nm}: ${PART.cultos} ${PART.cultos===1?"escala finalizada":"escalas finalizadas"}.</p><div class="card">`+ps.map(p=>`<div class="row" style="align-items:flex-start"><span>${esc(p.nome)}<br><span class="muted">${p.vezes?esc(fn(p.funcoes)):(p.ministerios||[]).map(k=>MIN[k]).join(", ")}${p.recusas?` · <span style="color:var(--er)">${p.recusas} ${p.recusas>1?"recusas":"recusa"}</span>`:""}</span></span><b style="white-space:nowrap">${p.vezes} ${p.vezes===1?"vez":"vezes"}</b></div>`).join("")+`</div>`;
 }
 function agenda(d){
   const eu=meusCargos(d).join(", "),t=evTitle(d),obs=S.notes[d]||"";
@@ -232,7 +300,7 @@ function barra(txt,opcoes){fechaBarra();BARRA=opcoes;document.body.insertAdjacen
 function usaBarra(i){const o=BARRA[i];fechaBarra();if(o)o[1]()}
 function fechaBarra(){const b=document.getElementById("barra");if(b)b.remove()}
 function dispensar(id){marcaLidos([id]);R()}
-function avisosTopo(){const n=naoLidas();if(!n.length)return"";return n.slice(0,3).map(x=>cardAviso(x,false)).join("")+(n.length>3?`<button class="btn ghost block" style="margin-bottom:14px" onclick="go('avisos')">Ver todos os avisos (${n.length})</button>`:"")}
+function avisosTopo(){const nl=naoLidas(),acao=(S.notifs||[]).filter(x=>["confirmar","assumir","aprovar"].includes(x.act)&&!nl.includes(x)),n=acao.concat(nl);if(!n.length)return"";return n.slice(0,Math.max(3,acao.length)).map(x=>cardAviso(x,false)).join("")+(n.length>Math.max(3,acao.length)?`<button class="btn ghost block" style="margin-bottom:14px" onclick="go('avisos')">Ver todos os avisos (${n.length})</button>`:"")}
 function vAvisos(){
   const l=S.notifs||[],v=vistosGet();
   const h=`<h2>Avisos</h2>`+(l.length?l.map(n=>cardAviso(n,v.includes(n.id))).join(""):`<div class="card muted">Nenhum aviso por enquanto. Quando você for escalado, ou faltar gente para a próxima data, aparece aqui.</div>`);
@@ -261,11 +329,11 @@ function setDay(d){day=d;R()}
 function frase(){return `<div style="width:40px;height:3px;background:var(--au);margin:30px auto 14px"></div><p class="hd" style="text-align:center;margin:0 12px;font-size:17px;font-weight:600">Servir é a nossa forma de parecer com Jesus.</p><p class="muted" style="text-align:center;margin:4px 0 0">Lucas 22:27</p>`}
 function vInicio(){
   const k=days.find(d=>S.pub[d]&&!semCulto(d)&&Object.keys(S.scale[d]||{}).length);
-  let h=cardNovaVersao()+cardInstalar(true)+pushConvite()+avisosTopo()+`<h2>Próxima escala</h2>`;
+  let h=cardNovaVersao()+cardInstalar(true)+pushConvite()+avisosTopo()+checklistCard()+`<h2>Próxima escala</h2>`;
   if(!k)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div><button class="btn ghost block" onclick="go('datas')">Informar minha disponibilidade</button>`+frase();
   const sc=S.scale[k],mine=CARGOS.filter((c,i)=>sc[i]===me.id).map(c=>c[0]);
   h+=`<div class="card" style="border-top:4px solid var(--au)"><div class="hd" style="font-size:20px;font-weight:800;margin-bottom:6px">${fmt(k)}</div>`+(mine.length?`<p style="margin:0 0 6px"><span class="tag">Você serve</span> ${mine.join(", ")}</p>`:`<p class="muted" style="margin:0 0 6px">Você não está nesta escala.</p>`);
-  h+=precisa(k).map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]),me2=sc[i]===me.id;return `<div class="row"${me2?` style="background:var(--okbg);margin:0 -8px;padding:11px 8px;border-radius:8px"`:""}><span>${c}</span><b>${m?esc(m.name):"—"}</b></div>`}).join("");
+  h+=precisa(k).map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]),me2=sc[i]===me.id;return `<div class="row"${me2?` style="background:var(--okbg);margin:0 -8px;padding:11px 8px;border-radius:8px"`:""}><span>${c}</span><b>${m?esc(m.name):"—"}${m&&canSee()?" "+tagSt(k,i):m&&me2&&stDe(k,i)==="ok"?" ✓":""}</b></div>`}).join("");
   h+=(S.notes[k]?`<p class="muted" style="margin:10px 0 0">Observação do líder: ${esc(S.notes[k])}</p>`:"")+botoesEscala(k)+`</div>`;
   return h+`<button class="btn ghost block" onclick="day='${k}';go('escala')">Ver outras datas</button>`+frase();
 }
@@ -277,22 +345,25 @@ function vEscala(){
   const adm=canEdit(),sc=S.scale[day]||{},note=S.notes[day]||"";
   let h=`<h2>Escala</h2>`;
   if(adm){const n=openSlots();h+=n?`<div class="card" style="border-color:var(--er)"><b>${n} vagas abertas</b> nas próximas datas, sem ninguém disponível. Veja cada dia abaixo.</div>`:""}
-  h+=chips();if(adm)h+=evForm()+autoForm();
+  if(canSee())h+=painelConf();
+  h+=trocasAbertas()+chips();if(adm)h+=evForm()+autoForm();
   if(semCulto(day))return h+`<div class="card muted"><b>Sem culto neste dia.</b> Ninguém precisa marcar disponibilidade.</div>`+(adm?funcForm():"");
   if(!adm&&me.role!=="pastor"&&!S.pub[day])return h+`<div class="card muted">A escala deste dia ainda não foi finalizada pelo líder.</div>`;
   h+=`<div class="card">`+precisa(day).map(i=>{const [c,m]=CARGOS[i];
     const cur=S.members.find(x=>x.id===sc[i]);
-    if(!adm)return `<div class="row"><span>${c}</span><b>${cur?esc(cur.name):"—"}</b></div>`;
-    let el=eligible(m,day);if(cur&&!el.includes(cur))el=[cur,...el];
-    el=el.filter((x,k,a)=>a.indexOf(x)===k);
-    if(!el.length)return `<div class="row warn"><span>${c}: vaga aberta</span><span>Ninguém disponível</span></div>`;
-    return `<div class="row"><label for="c${i}">${c}</label><select id="c${i}" onchange="setS(${i},this.value)"><option value="">Escolher</option>${el.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div>`;
-  }).join("")+(S.pub[day]?botoesEscala(day):"")+`</div>`;
+    if(!adm)return `<div class="row"><span>${c}</span><b>${cur?esc(cur.name):"—"}${cur&&(canSee()||cur.id===me.id)?" "+tagSt(day,i):""}</b></div>`;
+    let el=eligible(m,day);
+    const outros=S.members.filter(x=>x.role!=="inativo"&&x.min.includes(m)&&!el.includes(x));   // sem disponibilidade: recebem convite
+    if(cur&&!el.includes(cur)&&!outros.includes(cur))el=[cur,...el];
+    const sel=`<select id="c${i}" onchange="setS(${i},this.value)"><option value="">Escolher</option>${el.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}${outros.length?`<optgroup label="Sem disponibilidade (recebe convite)">${outros.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}</optgroup>`:""}</select>`;
+    if(!el.length&&!cur)return `<div class="row warn" style="flex-wrap:wrap"><label for="c${i}" style="flex:1">${c}: ninguém disponível${outros.length?"<br><span style=\"font-size:13px;font-weight:400\">Escolha alguém: a pessoa recebe um convite para confirmar.</span>":""}</label>${outros.length?sel:""}</div>`;
+    return `<div class="row"><label for="c${i}">${c}${cur?"<br>"+tagSt(day,i):""}</label>${sel}</div>`;
+  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"");
   if(adm){
     h+=funcForm()+`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
     <button class="btn ${S.pub[day]?"ghost":"ok"} block" onclick="pub()">${S.pub[day]?"Reabrir escala":"Finalizar escala"}</button>`;
     const ids=[...new Set(Object.values(sc).filter(Boolean))];
-    if(ids.length&&!S.pub[day])h+=`<p class="muted">Os avisos e lembretes só saem depois que você finalizar a escala.</p>`;
+    if(ids.length&&!S.pub[day])h+=`<p class="muted">Os avisos e lembretes só saem depois que você finalizar a escala. A exceção é quem foi escolhido sem ter marcado disponibilidade: essa pessoa recebe na hora o convite para confirmar.</p>`;
     if(ids.length&&S.pub[day]){
       h+=`<h3>Avisar pelo WhatsApp (opcional)</h3><div class="card">`+ids.map(id=>{
         const m=S.members.find(x=>x.id===id);const cg=Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");const f=m.name.split(" ")[0];
@@ -313,7 +384,8 @@ function setFunc(){
   salvaFunc();
 }
 function salvaFunc(){save();R()}
-function autoForm(){return `<div class="sw"><b>Escala automática</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias com quem marcou disponibilidade, dando a vez para quem serviu menos nos últimos meses e evitando a mesma pessoa em cultos seguidos. Fica como rascunho: você confere, ajusta e finaliza.</p><div class="acts"><button class="btn sm gold" onclick="autoDia(this)">Preencher este dia</button><button class="btn sm ghost" onclick="autoMes(this)">Preencher o mês todo</button></div></div>`}
+function autoForm(){return `<div class="sw"><b>Escala automática</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias com quem marcou disponibilidade, dando a vez para quem serviu menos nos últimos meses e evitando a mesma pessoa em cultos seguidos. Fica como rascunho: você confere, ajusta e finaliza.</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora: “Você foi escalado(a), confirme sua participação”.</label></div><div class="acts"><button class="btn sm gold" onclick="autoDia(this)">Preencher este dia</button><button class="btn sm ghost" onclick="autoMes(this)">Preencher o mês todo</button></div></div>`}
+const sugOn=()=>{try{return localStorage.getItem("ser_sug")!=="0"}catch(e){return true}};
 function setS(i,v){S.scale[day]=S.scale[day]||{};if(v)S.scale[day][i]=+v;else delete S.scale[day][i];save();R()}
 function setN(v){S.notes[day]=v;save()}
 function pub(){S.pub[day]=!S.pub[day];save();R()}
@@ -356,7 +428,7 @@ function addM(){const t=mt.value.trim(),d=md.value;if(!t||!d)return alert("Preen
 
 function vMais(){
   const adm=canSee();
-  let h=cardNovaVersao()+cardInstalar(false)+pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
+  let h=cardNovaVersao()+cardInstalar(false)+pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+partView()+(canEdit()?ckEditor():"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
   <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`;
   if(adm){
     h+=`<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`);
