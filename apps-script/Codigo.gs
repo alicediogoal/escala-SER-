@@ -758,7 +758,7 @@ function linhasRep_(t) {
   return String(t || "").split(/\r?\n/).map(x => x.replace(/[*_~`]/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 function repertorioSet_(me, r) {
-  need_(me, ["admin", "lider"]);
+  if (!podeCargo_(me, "Projeção")) fail_("Sem permissão", 403);   // ADM, líder e líder de Projeção
   const d = r.date;
   if (!validDate_(d) || d < today_()) fail_("Data inválida", 400);
   const texto = String(r.texto || "").replace(/\r/g, "").trim().slice(0, 3000);

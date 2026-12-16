@@ -265,7 +265,7 @@ function checklistCard(){
   return `<div class="card"><h3 style="margin:0 0 4px">Checklist · ${fmt(d)}</h3>`+cs.map(c=>`<p style="margin:10px 0 4px"><b>${esc(c)}</b></p>`+S.checklist[c].map(it=>{const k=d+"|"+c+"|"+it,id="ck"+(n++);return `<div class="chk"><input type="checkbox" id="${id}" data-k="${esc(k)}" ${o[k]?"checked":""} onchange="ckSet(this)"><label for="${id}">${esc(it)}</label></div>`}).join("")).join("")+`<p class="muted" style="margin:4px 0 0">As marcações ficam só neste celular.</p></div>`;
 }
 let ckCargo=CARGOS[0][0];
-// ---- repertório do culto (ser-v18): ADM e líder colam a lista do LouveApp; quem está na Projeção recebe no celular ----
+// ---- repertório do culto (ser-v18): ADM, líder e líder de Projeção (ser-v19) colam a lista do LouveApp; quem está na Projeção recebe no celular ----
 function repVer(d,destaque){const r=(S.rep||{})[d];if(!r||!String(r.text||"").trim())return"";
   return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:${destaque?"var(--okbg)":"var(--bg)"};border:1px solid var(--bd)"><b>🎵 Repertório do culto</b>${destaque?` <span class="tag">Para a Projeção</span>`:""}<div style="white-space:pre-line;margin-top:6px;overflow-wrap:anywhere">${esc(String(r.text).replace(/[*~]/g,""))}</div></div>`}
 function repEditor(){const r=(S.rep||{})[day]||{},quem=r.by?`<p class="muted" style="margin:6px 0 0">Salvo por ${esc(r.by)}${r.at?" em "+esc(hm(r.at)):""}.</p>`:"";
@@ -374,7 +374,7 @@ function vEscala(){
     const sel=`<select id="c${i}" onchange="setS(${i},this.value)"><option value="">Escolher</option>${el.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}${outros.length?`<optgroup label="Sem disponibilidade (recebe convite)">${outros.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}</optgroup>`:""}</select>`;
     if(!el.length&&!cur)return `<div class="row warn" style="flex-wrap:wrap"><label for="c${i}" style="flex:1">${c}: ninguém disponível${outros.length?"<br><span style=\"font-size:13px;font-weight:400\">Escolha alguém: a pessoa recebe um convite para confirmar.</span>":""}</label>${outros.length?sel:""}</div>`;
     return `<div class="row"><label for="c${i}">${c}${cur?"<br>"+tagSt(day,i):""}</label>${sel}</div>`;
-  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"")+(adm?repEditor():(S.rep||{})[day]?`<div class="card">${repVer(day)}</div>`:"");
+  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"")+(podeCargo("Projeção")?repEditor():(S.rep||{})[day]?`<div class="card">${repVer(day)}</div>`:"");
   if(adm){
     h+=funcForm()+`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
     <button class="btn ${S.pub[day]?"ghost":"ok"} block" onclick="pub()">${S.pub[day]?"Reabrir escala":"Finalizar escala"}</button>`;
