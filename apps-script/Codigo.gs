@@ -19,6 +19,7 @@ const SHEETS = {
   Recusas: ["data", "cargo", "membro", "quando", "motivo", "tipo"],   // tipo: sugestao (recusou o convite) | saida (não vou poder ir) | troca
   Trocas: ["id", "data", "cargo", "de", "para", "status", "criado", "motivo"],   // status: aberta | aguardando (alguém assumiu, falta o líder) | aprovada | cancelada
   Checklist: ["cargo", "itens"],   // itens: um por linha
+  Repertorio: ["data", "texto", "membro", "atualizado", "versao"],   // ser-v18: músicas do culto (coladas do LouveApp); membro = quem salvou
 };
 const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum" };
 const MINS = ["follow", "som", "ilum"];
@@ -102,6 +103,7 @@ function route_(r) {
     case "troca.cancelar": return locked_(() => trocaCancelar_(me, r));
     case "checklist.set": return locked_(() => checklistSet_(me, r));
     case "participacao": return participacao_(me, r);
+    case "repertorio.set": return locked_(() => repertorioSet_(me, r));
   }
   fail_("Ação desconhecida", 400);
 }
@@ -313,6 +315,17 @@ function notifs_(me, mem, eventos, scale, av) {
       out.push({ id: "troca:" + t.id + ":ok", k: "troca:" + t.id + ":ok", type: "troca", level: "alerta", date: t.data, act: "aprovar", tid: t.id, title: "Troca para aprovar",
         text: nm(t.para) + " quer assumir " + t.cargo + " no lugar de " + nm(t.de) + " em " + quando + "." });
   });
+  // 7) repertório do culto: quem está na Projeção de uma escala finalizada (próximos 14 dias). Nova versão = novo aviso.
+  const reps = rows_("Repertorio");
+  eventos.filter(e => e.publicado === "1" && e.data >= hoje && e.data <= fim).forEach(e => {
+    const rp = reps.find(x => x.data === e.data);
+    if (!rp || !String(rp.texto || "").trim()) return;
+    if (!scale.some(x => x.data === e.data && x.cargo === "Projeção" && x.membro === me.id && x.status !== "pendente")) return;
+    const ide = "rep:" + e.data + ":" + (rp.versao || "1");
+    out.push({ id: ide, k: ide, type: "repertorio", level: e.data === hoje ? "hoje" : e.data === amanha ? "amanha" : "info", date: e.data,
+      title: Number(rp.versao || 1) > 1 ? "Repertório atualizado" : "Repertório do culto",
+      text: fmtBr_(e.data) + (e.titulo ? " · " + e.titulo : "") + ": " + linhasRep_(rp.texto).join(" · ") });
+  });
   const ordem = { hoje: 0, amanha: 1, alerta: 2, info: 3 };
   return out.sort((a, b) => ordem[a.level] - ordem[b.level] || (a.date < b.date ? -1 : 1));
 }
@@ -399,7 +412,7 @@ function lembretePendentes_() {
 }
 function pushMsg_(m, n) {
   return { title: n.type === "escala" ? "Você está na escala" : n.type !== "vaga" ? n.title : m.funcao === "member" ? "Precisamos de você" : "Faltam voluntários",
-    body: n.text, tag: n.k, url: n.type === "reuniao" ? "./?aba=reunioes" : n.type === "disp" ? "./?aba=datas" : "./?aba=avisos" };
+    body: n.text.length > 400 ? n.text.slice(0, 397) + "..." : n.text, tag: n.k, url: n.type === "reuniao" ? "./?aba=reunioes" : n.type === "disp" ? "./?aba=datas" : "./?aba=avisos" };
 }
 function avisosLidos_(me, r) {   // a pessoa abriu ou dispensou o aviso no app
   const ks = (r.ks || []).slice(0, 50).map(String), agora = nowStr_(), log = rows_("Avisos");
@@ -451,6 +464,8 @@ function state_(me) {
     recusas: see ? rows_("Recusas").filter(x => x.data >= today).map(x => ({ date: x.data, cargo: x.cargo, membro: x.membro, motivo: x.motivo, tipo: x.tipo })) : [],
     trocas: rows_("Trocas").filter(t => t.data >= today && (t.status === "aberta" || t.status === "aguardando") && (podeCargo_(me, t.cargo) || t.de === me.id || t.para === me.id || podeAssumir_(me, t, scale)))
       .map(t => ({ id: t.id, date: t.data, cargo: t.cargo, de: t.de, deName: nome(t.de), para: t.para || null, paraName: t.para ? nome(t.para) : "", status: t.status, motivo: t.motivo, posso: t.status === "aberta" && podeAssumir_(me, t, scale) })),
+    reps: rows_("Repertorio").filter(x => x.data >= today && String(x.texto || "").trim() && (see || evAll.some(e => e.data === x.data && e.publicado === "1")))
+      .map(x => ({ date: x.data, text: x.texto, by: nome(x.membro), at: x.atualizado, v: Number(x.versao || 1) })),
     checklist: Object.fromEntries(rows_("Checklist").filter(c => CARGOS[c.cargo]).map(c => [c.cargo, String(c.itens || "").split("\n").map(x => x.trim()).filter(Boolean)])),
     mine: av.filter(a => a.membro === me.id).map(a => a.data),
     availability: see ? av.filter(a => a.data >= today).map(a => ({ membro: a.membro, data: a.data })) : [],
@@ -507,6 +522,7 @@ function eventPut_(me, r) {
     if (d === today_(1) && h >= 9) remind_(1, "D-1");
     if (d === today_() && h >= 7) remind_(0, "D0");
     avisosAuto_(true, d);   // "Você está na escala" para quem entrou, na hora (os outros avisos saem na rodada de hora em hora)
+    avisosAuto_(true, null, n => n.type === "repertorio" && n.date === d);   // repertório já salvo: a Projeção recebe junto
   }
   return true;
 }
@@ -707,6 +723,7 @@ function aplicaTroca_(t, tr) {
   const mem = rows_("Membros"), nm = id => ((mem.find(m => m.id === id) || {}).nome || "?").split(" ")[0], quando = fmtBr_(t.data);
   avisa_([t.para], { title: "Troca aprovada", body: "Agora você serve como " + t.cargo + " em " + quando + ", no lugar de " + nm(t.de) + ".", tag: "trocaok:" + t.id, url: "./?aba=inicio" }, "troca", t.data);
   avisa_([t.de], { title: "Troca aprovada", body: nm(t.para) + " vai servir como " + t.cargo + " em " + quando + " no seu lugar. Você saiu da escala deste dia.", tag: "trocaok:" + t.id, url: "./?aba=inicio" }, "troca", t.data);
+  if (t.cargo === "Projeção") avisosAuto_(true, null, n => n.type === "repertorio" && n.date === t.data);   // quem assumiu a Projeção recebe o repertório
 }
 function trocaDecidir_(me, r) {   // ADM, líder e líder da área: aprovar ou não
   const tr = rows_("Trocas"), t = tr.find(x => x.id === Number(r.id));
@@ -736,6 +753,27 @@ function checklistSet_(me, r) {
   return true;
 }
 
+// ---------- Repertório do culto (ser-v18): ADM e líder colam a lista do LouveApp; a Projeção do dia recebe ----------
+function linhasRep_(t) {
+  return String(t || "").split(/\r?\n/).map(x => x.replace(/[*_~`]/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+function repertorioSet_(me, r) {
+  need_(me, ["admin", "lider"]);
+  const d = r.date;
+  if (!validDate_(d) || d < today_()) fail_("Data inválida", 400);
+  const texto = String(r.texto || "").replace(/\r/g, "").trim().slice(0, 3000);
+  const all = rows_("Repertorio"), velho = all.find(x => x.data === d), outros = all.filter(x => x.data !== d);
+  if (!texto) { if (velho) write_("Repertorio", outros); return { avisados: 0 }; }
+  if (velho && String(velho.texto).trim() === texto) return { avisados: 0, igual: true };
+  const versao = velho ? Number(velho.versao || 1) + 1 : 1;
+  write_("Repertorio", outros.concat([{ data: d, texto, membro: me.id, atualizado: nowStr_(), versao: String(versao) }]));
+  const ev = rows_("Eventos").find(e => e.data === d);
+  if (!ev || ev.publicado !== "1") return { avisados: 0, rascunho: true };   // sai quando a escala for finalizada
+  const antes = rows_("Avisos").length;
+  avisosAuto_(true, null, n => n.type === "repertorio" && n.date === d);
+  return { avisados: rows_("Avisos").length - antes };
+}
+
 // ---------- Contagem de participação no mês (escalas finalizadas) ----------
 function participacao_(me, r) {
   const mes = /^\d{4}-\d{2}$/.test(r.mes || "") ? r.mes : today_().slice(0, 7), see = me.funcao !== "member";
@@ -762,6 +800,7 @@ function limpeza_() {
   filtra("Escala", x => x.data >= ano);
   filtra("Recusas", x => x.data >= ano);
   filtra("Trocas", x => x.data >= dois);
+  filtra("Repertorio", x => x.data >= dois);
   filtra("Eventos", e => e.data >= ano);
   filtra("Reunioes", x => String(x.inicio).slice(0, 10) >= ano);
 }
