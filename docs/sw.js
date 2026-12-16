@@ -1,6 +1,6 @@
 // Guarda a casca do app para abrir sem internet e mostra as notificações no celular.
 // Chamadas ao servidor nunca passam pelo cache.
-const V = "ser-v15";
+const V = "ser-v16";
 const SHELL = ["./", "index.html", "api.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-badge.png", "logo.jpg", "emblema.jpg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -23,8 +23,11 @@ self.addEventListener("push", e => {
     body: d.body || "Você tem um aviso novo no Ser.",
     icon: "icon-512.png",
     badge: "icon-badge.png",   // ícone pequeno da barra de notificações do Android
-    tag: d.tag || undefined,
-    renotify: !!d.tag,
+    tag: d.tag || "ser-" + Date.now(),
+    renotify: true,             // avisa de novo (som/vibração) mesmo se trocar uma notificação igual
+    silent: false,
+    vibrate: [300, 120, 300, 120, 300],
+    requireInteraction: true,   // no computador fica na tela até a pessoa clicar
     timestamp: d.ts || Date.now(),
     data: { url },
   }));
