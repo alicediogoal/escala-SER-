@@ -375,22 +375,33 @@ async function apagarF(id) {
 async function toHol(id) { try { await call("file.holyrics", { id }); await carregar(); R(); } catch (e) { alert(e.message); } }
 
 // ---------- Notificações no celular (Web Push) ----------
-const PUSH = { ok: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, sub: null, pronto: false };
+const PUSH = { ok: "serviceWorker" in navigator && "PushManager" in window && "Notification" in window, sub: null, pronto: false, perm: "" };
 const b64u8 = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); const b = atob(s + "===".slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 const u8b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const permissao = () => (PUSH.ok ? Notification.permission : "");
+// O iPhone às vezes responde "default" mesmo já tendo permitido: a permissão do pushManager e a
+// própria assinatura do aparelho valem mais que Notification.permission.
+const permissao = () => (!PUSH.ok ? "" : PUSH.sub || PUSH.perm === "granted" || Notification.permission === "granted" ? "granted" : Notification.permission === "denied" && PUSH.perm !== "granted" ? "denied" : Notification.permission);
+async function lerPerm(r) { try { PUSH.perm = await r.pushManager.permissionState({ userVisibleOnly: true }); } catch (e) { PUSH.perm = ""; } }
+const jaAtivou = () => { try { return !!localStorage.getItem("ser_push_on"); } catch (e) { return false; } };
 function nomeAparelho() {
   const u = navigator.userAgent;
   return (/iphone/i.test(u) ? "iPhone" : /ipad/i.test(u) || isIOS ? "iPad" : /android/i.test(u) ? "Android" : /windows/i.test(u) ? "Windows" : /mac/i.test(u) ? "Mac" : "Outro")
     + (/edg\//i.test(u) ? " · Edge" : /firefox|fxios/i.test(u) ? " · Firefox" : /samsungbrowser/i.test(u) ? " · Samsung" : /crios|chrome/i.test(u) ? " · Chrome" : / safari/i.test(u) ? " · Safari" : "");
 }
-const swPronto = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("O app ainda está carregando. Feche e abra o Ser de novo e tente outra vez.")), 10000))]);
+const swPronto = async () => {
+  const r = await navigator.serviceWorker.getRegistration().catch(() => null);   // já registrado: não espera
+  if (r && (r.active || r.waiting || r.installing)) return r;
+  return Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("O app ainda está carregando. Feche e abra o Ser de novo e tente outra vez.")), 10000))]);
+};
 async function pushChecar() {   // descobre se ESTE aparelho já está recebendo
   if (!PUSH.ok) { PUSH.pronto = true; return; }
-  try { const r = await swPronto(); PUSH.sub = await r.pushManager.getSubscription(); } catch (e) { PUSH.sub = null; }
+  try { const r = await swPronto(); PUSH.sub = await r.pushManager.getSubscription(); await lerPerm(r); } catch (e) { PUSH.sub = null; }
   PUSH.pronto = true;
+  if (PUSH.sub) try { localStorage.setItem("ser_push_on", "1"); } catch (e) {}
+  // já tinha permitido, mas o aparelho perdeu a assinatura: refaz sozinho, sem perguntar de novo
+  if (!PUSH.sub && permissao() === "granted" && jaAtivou() && token && S.push && S.push.key) { try { await pushAssinar(); } catch (e) {} return; }
   // mantém o servidor em dia (troca de chave, aparelho removido, outra pessoa entrou neste celular)
-  if (PUSH.sub && permissao() === "granted" && token && S.push && S.push.key) {
+  if (PUSH.sub && token && S.push && S.push.key) {
     const k = PUSH.sub.options && PUSH.sub.options.applicationServerKey;
     let ultimo = ""; try { ultimo = localStorage.getItem("ser_push") || ""; } catch (e) {}
     const marca = me.id + "|" + PUSH.sub.endpoint + "|" + new Date().toISOString().slice(0, 7);
@@ -407,14 +418,15 @@ async function pushAssinar() {
   if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u8(S.push.key) });
   const d = await call("push.sub", { sub: sub.toJSON(), ua: nomeAparelho(), app: endApp() });
   PUSH.sub = sub; S.push.aparelhos = d.aparelhos;
-  try { localStorage.setItem("ser_push", me.id + "|" + sub.endpoint + "|" + new Date().toISOString().slice(0, 7)); } catch (e) {}
+  try { localStorage.setItem("ser_push_on", "1"); localStorage.setItem("ser_push", me.id + "|" + sub.endpoint + "|" + new Date().toISOString().slice(0, 7)); } catch (e) {}
 }
 async function ativarNotif(btn) {
   if (busy) return;
   if (!S.push || !S.push.key) return alert("O servidor ainda não tem as notificações. Peça ao ADM para publicar a nova versão do servidor.");
   busy = true; trava(btn, "Ativando...");
   try {
-    const p = await Notification.requestPermission();   // precisa ser logo no toque (exigência do iPhone)
+    // só pergunta se ainda não foi permitido (precisa ser logo no toque: exigência do iPhone)
+    const p = permissao() === "granted" ? "granted" : await Notification.requestPermission();
     if (p !== "granted") { alert(p === "denied" ? "As notificações foram bloqueadas. Veja em Mais como liberar." : "Você não permitiu as notificações. Toque em Ativar de novo quando quiser."); return; }
     await pushAssinar();
     try { await call("push.test"); } catch (e) {}
@@ -435,13 +447,13 @@ async function desativarNotif(btn) {
   try {
     const sub = PUSH.sub; PUSH.sub = null;
     if (sub) { await call("push.unsub", { endpoint: sub.endpoint }); await sub.unsubscribe(); }
-    try { localStorage.removeItem("ser_push"); } catch (e) {}
+    try { localStorage.removeItem("ser_push"); localStorage.removeItem("ser_push_on"); } catch (e) {}
     await carregar();
   } catch (e) { alert(e.message); }
   finally { busy = false; R(); }
 }
 async function pushSair(tk) {
-  try { localStorage.removeItem("ser_push"); } catch (e) {}
+  try { localStorage.removeItem("ser_push"); localStorage.removeItem("ser_push_on"); } catch (e) {}
   const sub = PUSH.sub; PUSH.sub = null;
   if (!sub) return;
   try { await call("push.unsub", { endpoint: sub.endpoint, t: tk }); } catch (e) {}
@@ -450,10 +462,17 @@ async function pushSair(tk) {
 function naoConvidar() { try { localStorage.setItem("ser_push_nao", String(Date.now())); } catch (e) {} R(); }
 // Convite no Início (some se a pessoa tocar em "Agora não"; volta depois de 14 dias)
 function pushConvite() {
-  if (!PUSH.ok || !PUSH.pronto || PUSH.sub || permissao() === "denied" || !S.push || !S.push.key) return "";
+  if (!PUSH.ok || !PUSH.pronto || PUSH.sub || permissao() === "denied" || jaAtivou() || !S.push || !S.push.key) return "";
   let nao = 0; try { nao = Number(localStorage.getItem("ser_push_nao") || 0); } catch (e) {}
   if (Date.now() - nao < 14 * 864e5) return "";
   return `<div class="aviso" style="border-left-color:var(--ok)"><h4>Receba os avisos no celular</h4><p>Ative as notificações para saber na hora quando for escalado, quando faltar gente e para os lembretes do dia. Não usa e-mail.</p><div class="acts"><button class="btn sm ok" onclick="ativarNotif(this)">Ativar notificações</button><button class="btn sm ghost" onclick="naoConvidar()">Agora não</button></div></div>`;
+}
+// Como deixar a notificação com som, vibração e aparecendo na tela (isso é ajuste do celular, não do app)
+function comSom() {
+  const passos = isIOS
+    ? `<ol style="margin:6px 0 0;padding-left:20px"><li>Abra <b>Ajustes</b> &gt; <b>Notificações</b> &gt; <b>Ser</b>.</li><li>Ligue <b>Permitir Notificações</b> e <b>Sons</b>.</li><li>Em <b>Alertas</b>, marque <b>Tela Bloqueada</b>, <b>Central de Notificações</b> e <b>Faixas</b>.</li><li>Em <b>Estilo da Faixa</b>, escolha <b>Persistente</b> (fica na tela até você tocar).</li><li>Se aparecer <b>Entregar Silenciosamente</b> ou <b>Resumo Programado</b>, desligue. Confira também se o <b>Foco</b> (lua) está desligado e se a chave lateral do iPhone não está no silencioso.</li></ol>`
+    : `<ol style="margin:6px 0 0;padding-left:20px"><li>Segure o dedo no ícone do <b>Ser</b> &gt; <b>Informações do app</b> (ou ⓘ) &gt; <b>Notificações</b>. Se o Ser não estiver instalado, faça o mesmo no ícone do <b>Chrome</b> e procure o site do Ser na lista.</li><li>Toque na categoria das notificações do Ser (pode se chamar <b>Geral</b>, <b>Sites</b> ou o endereço do site).</li><li>Escolha <b>Alertar</b> / <b>Padrão</b> (não <b>Silencioso</b>), ligue <b>Som</b>, <b>Vibrar</b> e <b>Mostrar como pop-up</b> / <b>Pop-up na tela</b>.</li><li>Se o celular estiver no modo <b>Não perturbe</b> ou no silencioso, a notificação chega sem som.</li></ol>`;
+  return `<details style="margin-top:10px"><summary><b>A notificação chega sem som ou sem vibrar?</b></summary><p class="muted" style="margin:6px 0 0">O som e a vibração são escolhidos nos ajustes do celular. Faça uma vez:</p>${passos}<p class="muted" style="margin:6px 0 0">Depois toque em <b>Enviar notificação de teste</b> para conferir.</p></details>`;
 }
 // Cartão em Mais: situação e botões
 function pushCard() {
@@ -465,7 +484,7 @@ function pushCard() {
     : t(`<p class="muted" style="margin:0">Este navegador não recebe notificações${isIOS ? " (atualize o iPhone para o iOS 16.4 ou mais novo)" : ". Use o Chrome no Android ou no computador"}. Os avisos continuam chegando por e-mail.</p>`);
   if (!PUSH.pronto) return t(`<p class="muted" style="margin:0">Verificando...</p>`);
   if (permissao() === "denied") return t(`<p style="margin:0 0 6px"><b>Bloqueadas neste aparelho.</b> Para liberar:</p><p class="muted" style="margin:0">${isIOS ? "Abra <b>Ajustes</b> &gt; <b>Notificações</b> &gt; <b>Ser</b> e ligue <b>Permitir Notificações</b>. Depois volte aqui e toque em Ativar." : /android/i.test(navigator.userAgent) ? "Toque e segure o ícone do Ser &gt; <b>Informações do app</b> &gt; <b>Notificações</b> e ligue. Se usa pelo Chrome: toque no ícone ao lado do endereço &gt; <b>Permissões</b> &gt; <b>Notificações</b> &gt; <b>Permitir</b>." : "Clique no ícone ao lado do endereço do site &gt; <b>Notificações</b> &gt; <b>Permitir</b> e recarregue a página."}</p>`);
-  if (PUSH.sub && permissao() === "granted") return t(`<p style="margin:0 0 4px"><span class="tag" style="background:var(--okbg);color:var(--tx)">Ativas neste aparelho</span></p><p class="muted" style="margin:0 0 10px">Os avisos e lembretes chegam como notificação${n > 1 ? ` (você tem ${n} aparelhos ativos)` : ""}. Enquanto estiverem ativas, você não recebe esses avisos por e-mail.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="testarNotif(this)">Enviar notificação de teste</button><button class="btn sm ghost" onclick="desativarNotif(this)">Desativar neste aparelho</button></div>`);
+  if (PUSH.sub) return t(`<p style="margin:0 0 4px"><span class="tag" style="background:var(--okbg);color:var(--tx)">Ativas neste aparelho</span></p><p class="muted" style="margin:0 0 10px">Os avisos e lembretes chegam como notificação${n > 1 ? ` (você tem ${n} aparelhos ativos)` : ""}. Enquanto estiverem ativas, você não recebe esses avisos por e-mail. Não precisa ativar de novo ao abrir o app.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="testarNotif(this)">Enviar notificação de teste</button><button class="btn sm ghost" onclick="desativarNotif(this)">Desativar neste aparelho</button></div>${comSom()}`);
   return t(`<p class="muted" style="margin:0 0 10px">Receba os avisos de escala, de falta de pessoas e os lembretes do dia direto no celular, como em qualquer app.${n ? ` Você já tem ${n} ${n > 1 ? "outros aparelhos" : "outro aparelho"} recebendo.` : ""}</p><button class="btn ok block" onclick="ativarNotif(this)">Ativar notificações</button>`);
 }
 
