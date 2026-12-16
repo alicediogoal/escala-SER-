@@ -2,7 +2,7 @@
 const TK = "ser_token";
 let token = null, codeFor = "", codeMail = "", offline = false;
 try { token = localStorage.getItem(TK); } catch (e) {}
-S = { members: [], avail: {}, scale: {}, status: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], recusas: [], trocas: [], checklist: {}, nid: 10 };
+S = { members: [], avail: {}, scale: {}, status: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], recusas: [], trocas: [], checklist: {}, rep: {}, nid: 10 };
 me = null;
 
 const KIND = { "Imagens": "Imagem", "Vídeos": "Vídeo", "Áudios": "Áudio" };
@@ -57,6 +57,7 @@ async function carregar() {
     if (Object.keys(st).length) S.status[e.date] = st;
   });
   S.recusas = s.recusas || []; S.trocas = s.trocas || []; S.checklist = s.checklist || {};
+  S.rep = {}; (s.reps || []).forEach(x => { S.rep[x.date] = x; });
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
   S.convite = s.convite;
@@ -341,6 +342,18 @@ async function salvaChecklist(btn) {
   busy = true; trava(btn, "Salvando...");
   try { await call("checklist.set", { cargo: c, itens }); await carregar(); ckCargo = c; alert(itens.length ? "Checklist de " + c + " salvo." : "Checklist de " + c + " apagado."); }
   catch (e) { alert(e.message); }
+  finally { busy = false; R(); }
+}
+// Repertório do culto (ADM e líder colam a lista do LouveApp; a Projeção do dia recebe)
+async function salvaRep(btn) {
+  if (busy) return;
+  const d = day, t = (document.getElementById("rept") || {}).value || "";
+  busy = true; trava(btn, "Salvando...");
+  try {
+    const r = await call("repertorio.set", { date: d, texto: t });
+    await carregar();
+    alert(!t.trim() ? "Repertório apagado." : r.igual ? "Nada mudou no repertório." : r.rascunho ? "Repertório salvo. Quem estiver na Projeção recebe quando você finalizar a escala." : r.avisados ? "Repertório salvo e enviado para quem está na Projeção." : "Repertório salvo. Ainda não há ninguém confirmado na Projeção deste dia: a pessoa recebe assim que entrar na escala.");
+  } catch (e) { alert(e.message); }
   finally { busy = false; R(); }
 }
 // Participação no mês

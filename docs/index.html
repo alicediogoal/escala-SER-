@@ -183,6 +183,7 @@ function cardAviso(n,lido){
     :n.act==="aprovar"?`<button class="btn sm ok" onclick="decidirTroca(${+n.tid},true,this)">Aprovar</button><button class="btn sm ghost" onclick="decidirTroca(${+n.tid},false,this)">Não aprovar</button>`
     :n.type==="pendente"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
     :n.type==="escala"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver escala</button>`
+    :n.type==="repertorio"?`<button class="btn sm" onclick="irEscala('${n.date}')">Ver repertório</button>`
     :n.type==="reuniao"?`<button class="btn sm" onclick="go('reunioes')">Ver reuniões</button>`
     :n.act==="disp"?`<button class="btn sm gold" onclick="irDatas('${n.date}')">Marcar disponibilidade</button>`
     :canEdit()?`<button class="btn sm" onclick="irEscala('${n.date}')">Montar escala</button>`:"";
@@ -258,6 +259,12 @@ function checklistCard(){
   return `<div class="card"><h3 style="margin:0 0 4px">Checklist · ${fmt(d)}</h3>`+cs.map(c=>`<p style="margin:10px 0 4px"><b>${esc(c)}</b></p>`+S.checklist[c].map(it=>{const k=d+"|"+c+"|"+it,id="ck"+(n++);return `<div class="chk"><input type="checkbox" id="${id}" data-k="${esc(k)}" ${o[k]?"checked":""} onchange="ckSet(this)"><label for="${id}">${esc(it)}</label></div>`}).join("")).join("")+`<p class="muted" style="margin:4px 0 0">As marcações ficam só neste celular.</p></div>`;
 }
 let ckCargo=CARGOS[0][0];
+// ---- repertório do culto (ser-v18): ADM e líder colam a lista do LouveApp; quem está na Projeção recebe no celular ----
+function repVer(d,destaque){const r=(S.rep||{})[d];if(!r||!String(r.text||"").trim())return"";
+  return `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:${destaque?"var(--okbg)":"var(--bg)"};border:1px solid var(--bd)"><b>🎵 Repertório do culto</b>${destaque?` <span class="tag">Para a Projeção</span>`:""}<div style="white-space:pre-line;margin-top:6px;overflow-wrap:anywhere">${esc(String(r.text).replace(/[*~]/g,""))}</div></div>`}
+function repEditor(){const r=(S.rep||{})[day]||{},quem=r.by?`<p class="muted" style="margin:6px 0 0">Salvo por ${esc(r.by)}${r.at?" em "+esc(hm(r.at)):""}.</p>`:"";
+  return `<details class="sw"${r.text?" open":""}><summary><b>🎵 Repertório do culto</b>${r.text?" · preenchido":""}</summary><p class="muted" style="margin:8px 0">No LouveApp, abra a escala do Louvor deste dia, toque em <b>Compartilhar</b> e copie o texto. Cole aqui embaixo e toque em <b>Salvar e enviar</b>. Quem estiver na <b>Projeção</b> recebe a lista no celular (com a escala finalizada).</p><label for="rept">Músicas</label><textarea id="rept" rows="7" maxlength="3000" placeholder="Ex.:&#10;1. Bondade de Deus (G)&#10;2. Jeová Jireh (A)">${esc(r.text||"")}</textarea><button class="btn block" onclick="salvaRep(this)">Salvar e enviar para a Projeção</button>${quem}</details>`}
+function salvaRep(){const t=(document.getElementById("rept")||{}).value||"";S.rep=S.rep||{};if(t.trim())S.rep[day]={date:day,text:t.trim(),by:me.name};else delete S.rep[day];save();R()}
 function ckEditor(){
   const l=(S.checklist||{})[ckCargo]||[];
   return `<h3>Checklist por função</h3><div class="sw"><p class="muted" style="margin:0 0 8px">Escreva o que cada função precisa fazer antes do culto, um item por linha. Quem estiver escalado vê a lista no Início e marca no próprio celular.</p><label for="ckc">Função</label><select id="ckc" style="width:100%;margin:4px 0 10px" onchange="ckCargo=this.value;R()">${CARGOS.map(([c])=>`<option value="${esc(c)}" ${c===ckCargo?"selected":""}>${esc(c)}${((S.checklist||{})[c]||[]).length?" ("+S.checklist[c].length+")":""}</option>`).join("")}</select><label for="ckt">Itens (um por linha)</label><textarea id="ckt" rows="6" placeholder="Ex.: Ligar o projetor 1 hora antes&#10;Conferir as letras no Holyrics">${esc(l.join("\n"))}</textarea><button class="btn block" onclick="salvaChecklist(this)">Salvar checklist</button></div>`;
@@ -334,7 +341,7 @@ function vInicio(){
   const sc=S.scale[k],mine=CARGOS.filter((c,i)=>sc[i]===me.id).map(c=>c[0]);
   h+=`<div class="card" style="border-top:4px solid var(--au)"><div class="hd" style="font-size:20px;font-weight:800;margin-bottom:6px">${fmt(k)}</div>`+(mine.length?`<p style="margin:0 0 6px"><span class="tag">Você serve</span> ${mine.join(", ")}</p>`:`<p class="muted" style="margin:0 0 6px">Você não está nesta escala.</p>`);
   h+=precisa(k).map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]),me2=sc[i]===me.id;return `<div class="row"${me2?` style="background:var(--okbg);margin:0 -8px;padding:11px 8px;border-radius:8px"`:""}><span>${c}</span><b>${m?esc(m.name):"—"}${m&&canSee()?" "+tagSt(k,i):m&&me2&&stDe(k,i)==="ok"?" ✓":""}</b></div>`}).join("");
-  h+=(S.notes[k]?`<p class="muted" style="margin:10px 0 0">Observação do líder: ${esc(S.notes[k])}</p>`:"")+botoesEscala(k)+`</div>`;
+  h+=(S.notes[k]?`<p class="muted" style="margin:10px 0 0">Observação do líder: ${esc(S.notes[k])}</p>`:"")+repVer(k,mine.includes("Projeção"))+botoesEscala(k)+`</div>`;
   return h+`<button class="btn ghost block" onclick="day='${k}';go('escala')">Ver outras datas</button>`+frase();
 }
 function evForm(){return `<details class="sw"><summary><b>Eventos atípicos</b></summary><label for="et" style="display:block;margin-top:10px">Nome do evento</label><input id="et" placeholder="Ex.: Conferência de jovens"><label for="ed">Data</label><input id="ed" type="date"><button class="btn block" onclick="addEv()">Adicionar evento</button>${S.extra.length?S.extra.slice().sort((a,b)=>a.date<b.date?-1:1).map(e=>`<div class="row"><span>${esc(e.title)}<br><span class="muted">${new Date(e.date+"T12:00:00").toLocaleDateString("pt-BR",{dateStyle:"medium"})}</span></span><button class="btn sm ghost" onclick="delEv('${e.date}')">Remover</button></div>`).join(""):""}<p class="muted">Domingos, quartas, Natal e Ano Novo já aparecem sempre.</p></details>`}
@@ -358,7 +365,7 @@ function vEscala(){
     const sel=`<select id="c${i}" onchange="setS(${i},this.value)"><option value="">Escolher</option>${el.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}${outros.length?`<optgroup label="Sem disponibilidade (recebe convite)">${outros.map(x=>`<option value="${x.id}" ${x.id===sc[i]?"selected":""}>${esc(x.name)}</option>`).join("")}</optgroup>`:""}</select>`;
     if(!el.length&&!cur)return `<div class="row warn" style="flex-wrap:wrap"><label for="c${i}" style="flex:1">${c}: ninguém disponível${outros.length?"<br><span style=\"font-size:13px;font-weight:400\">Escolha alguém: a pessoa recebe um convite para confirmar.</span>":""}</label>${outros.length?sel:""}</div>`;
     return `<div class="row"><label for="c${i}">${c}${cur?"<br>"+tagSt(day,i):""}</label>${sel}</div>`;
-  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"");
+  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"")+(adm?repEditor():(S.rep||{})[day]?`<div class="card">${repVer(day)}</div>`:"");
   if(adm){
     h+=funcForm()+`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
     <button class="btn ${S.pub[day]?"ghost":"ok"} block" onclick="pub()">${S.pub[day]?"Reabrir escala":"Finalizar escala"}</button>`;
