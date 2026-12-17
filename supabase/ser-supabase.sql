@@ -144,7 +144,7 @@ begin
     create temp table if not exists _ser_auth (id bigint, auth_id uuid) on commit drop;
     insert into _ser_auth select id, auth_id from public.ser_membros where auth_id is not null;
   end if;
-  execute format('delete from public.%I', n);
+  execute format('delete from public.%I where true', n);   -- "where true": o Supabase bloqueia DELETE sem WHERE
   execute format('insert into public.%1$I select (jsonb_populate_record(null::public.%1$I, e.value || jsonb_build_object(''ord'', e.ordinality))).* from jsonb_array_elements(coalesce($1, ''[]'')) with ordinality e', n) using linhas;
   get diagnostics qtd = row_count;
   perform setval(pg_get_serial_sequence('public.' || n, 'ord'), greatest(qtd, 1), qtd > 0);
