@@ -1,6 +1,6 @@
 /**
  * Ser: servidor no Google Apps Script.
- * Dados na planilha, arquivos no Google Drive, código de login por e-mail.
+ * Dados no Supabase (com a planilha de backup durante a troca; veja a propriedade BANCO), arquivos no Google Drive, código de login por e-mail.
  * Avisos e lembretes: notificação no celular (Web Push, grátis) e e-mail para quem não ativou.
  * Como instalar: veja GUIA-PASSO-A-PASSO.md
  */
@@ -147,7 +147,10 @@ function sh_(n) {
 }
 const nowStr_ = () => Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm");
 const h_ = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-function rows_(n) { if (!MEMO_[n]) MEMO_[n] = readRows_(n); return MEMO_[n].map(o => Object.assign({}, o)); }
+function rows_(n) {
+  if (!MEMO_[n]) { if (lePlanilha_()) MEMO_[n] = readRows_(n); else sbCarrega_(MEMO_.__sb ? [n] : Object.keys(SHEETS)); }   // Supabase: tudo numa chamada só
+  return MEMO_[n].map(o => Object.assign({}, o));
+}
 function readRows_(n) {
   const v = sh_(n).getDataRange().getValues(), h = v.shift() || [];
   return v.filter(r => r.some(c => c !== "")).map(r => {
@@ -163,17 +166,124 @@ function readRows_(n) {
 function fit_(s, n) { if (n > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), n - s.getMaxRows() + 200); }
 function write_(n, objs) {
   delete MEMO_[n];
-  const s = sh_(n), h = SHEETS[n];
-  const out = [h].concat(objs.map(o => h.map(k => (o[k] === undefined || o[k] === null) ? "" : String(o[k]))));
-  fit_(s, out.length);
-  s.clearContents();
-  s.getRange(1, 1, out.length, h.length).setNumberFormat("@").setValues(out);
+  grava_(n, () => sbRpc_("ser_substituir", { tabela: sbNome_(n), linhas: objs.map(o => paraSb_(n, o)) }), () => {
+    const s = sh_(n), h = SHEETS[n];
+    const out = [h].concat(objs.map(o => h.map(k => (o[k] === undefined || o[k] === null) ? "" : String(o[k]))));
+    fit_(s, out.length);
+    s.clearContents();
+    s.getRange(1, 1, out.length, h.length).setNumberFormat("@").setValues(out);
+  });
 }
 function add_(n, o) {
   delete MEMO_[n];
-  const s = sh_(n), h = SHEETS[n], r = s.getLastRow() + 1;
-  fit_(s, r);
-  s.getRange(r, 1, 1, h.length).setNumberFormat("@").setValues([h.map(k => (o[k] === undefined || o[k] === null) ? "" : String(o[k]))]);
+  grava_(n, () => sbRpc_("ser_inserir", { tabela: sbNome_(n), linha: paraSb_(n, o) }), () => {
+    const s = sh_(n), h = SHEETS[n], r = s.getLastRow() + 1;
+    fit_(s, r);
+    s.getRange(r, 1, 1, h.length).setNumberFormat("@").setValues([h.map(k => (o[k] === undefined || o[k] === null) ? "" : String(o[k]))]);
+  });
+}
+
+// ---------- Supabase (dados) com a planilha de backup ----------
+// Propriedades do script: SUPABASE_URL, SUPABASE_KEY (chave secreta sb_secret_...) e BANCO:
+//   "planilha" (ou vazio) = como antes | "duplo" = lê a planilha e grava nas duas
+//   "supabase+backup" = lê o Supabase e grava nas duas | "supabase" = só Supabase
+const banco_ = () => P_().getProperty("BANCO") || "planilha";
+const lePlanilha_ = () => ["planilha", "duplo"].includes(banco_());
+function grava_(n, noSupabase, naPlanilha) {
+  const b = banco_();
+  if (b === "planilha") return naPlanilha();
+  if (b === "duplo") {   // a planilha ainda manda: se o Supabase falhar, fica no registro e a conferência acusa
+    naPlanilha();
+    try { noSupabase(); } catch (e) { console.error("Supabase (" + n + "): " + e.message); }
+    return;
+  }
+  noSupabase();   // o Supabase manda: se falhar, a ação falha inteira e nada fica pela metade
+  if (b === "supabase+backup") try { naPlanilha(); } catch (e) { console.error("Backup na planilha (" + n + "): " + e.message); }
+}
+const sbNome_ = n => n.toLowerCase();
+// Mesmo formato que a planilha devolve: números nas colunas de número, texto no resto, vazio = ""
+function deSb_(n, r) { const o = {}; SHEETS[n].forEach(k => { const x = r[k]; o[k] = NUM.includes(k) ? (x === null || x === undefined || x === "" ? "" : Number(x)) : (x === null || x === undefined ? "" : String(x)); }); return o; }
+function paraSb_(n, o) { const r = {}; SHEETS[n].forEach(k => { const x = o[k]; r[k] = NUM.includes(k) ? (x === "" || x === null || x === undefined || isNaN(Number(x)) ? null : Number(x)) : (x === null || x === undefined ? "" : String(x)); }); return r; }
+function sbRpc_(fn, body) {
+  const url = P_().getProperty("SUPABASE_URL"), key = P_().getProperty("SUPABASE_KEY");
+  if (!url || !key) throw new Error("Faltam SUPABASE_URL e SUPABASE_KEY nas Propriedades do script.");
+  const headers = { apikey: key };
+  if (/^eyJ/.test(key)) headers.Authorization = "Bearer " + key;   // chave antiga (service_role)
+  const res = UrlFetchApp.fetch(url.replace(/\/+$/, "") + "/rest/v1/rpc/" + fn, { method: "post", contentType: "application/json", headers, payload: JSON.stringify(body), muteHttpExceptions: true });
+  const code = res.getResponseCode(), txt = res.getContentText();
+  if (code >= 300) throw new Error("Supabase respondeu " + code + ": " + String(txt).slice(0, 300));
+  return txt ? JSON.parse(txt) : null;
+}
+function sbCarrega_(nomes) {
+  const d = sbRpc_("ser_ler", { tabelas: nomes.map(sbNome_) });
+  nomes.forEach(n => { MEMO_[n] = (d[sbNome_(n)] || []).map(r => deSb_(n, r)); });
+  MEMO_.__sb = true;
+}
+function soPlanilha_(n) { return readRows_(n).map(o => paraSb_(n, o)); }
+// Compara planilha x Supabase, aba por aba. Devolve a lista de diferenças (vazia = tudo igual)
+function compara_() {
+  const sb = sbRpc_("ser_ler", { tabelas: Object.keys(SHEETS).map(sbNome_) }), dif = [];
+  Object.keys(SHEETS).forEach(n => {
+    const a = soPlanilha_(n), b = (sb[sbNome_(n)] || []).map(r => paraSb_(n, deSb_(n, r)));
+    let linha = -1;
+    for (let i = 0; i < Math.max(a.length, b.length); i++) if (JSON.stringify(a[i]) !== JSON.stringify(b[i])) { linha = i; break; }
+    if (linha < 0) Logger.log("✔ " + n + ": " + a.length + " linhas, tudo igual");
+    else { dif.push(n); Logger.log("✘ " + n + ": planilha " + a.length + " linhas, Supabase " + b.length + ". Primeira diferença na linha " + (linha + 2) + " da aba."); }
+  });
+  return dif;
+}
+
+// ----- Funções para rodar no editor (Executar), uma por vez, na ordem -----
+// 1) Testa a ligação com o Supabase e autoriza o acesso à internet
+function ativarSupabase() {
+  const t0 = Date.now(), d = sbRpc_("ser_conferir", {});
+  Logger.log("Supabase ligado (" + (Date.now() - t0) + " ms). Tabelas encontradas: " + Object.keys(d).length + " de " + Object.keys(SHEETS).length + ". Modo atual: " + banco_());
+  if (Object.keys(d).length !== Object.keys(SHEETS).length) throw new Error("Faltam tabelas no Supabase: rode o ser-supabase.sql de novo no SQL Editor.");
+}
+// 2) Copia todas as abas para o Supabase e passa a gravar nas duas (modo "duplo")
+function copiarParaSupabase() {
+  locked_(() => {
+    if (!["planilha", "duplo"].includes(banco_())) throw new Error("O modo atual é " + banco_() + ": a cópia só roda nos modos planilha ou duplo.");
+    Object.keys(SHEETS).forEach(n => { const q = sbRpc_("ser_substituir", { tabela: sbNome_(n), linhas: soPlanilha_(n) }); Logger.log(n + ": " + q + " linhas copiadas"); });
+    P_().setProperty("BANCO", "duplo");
+    const dif = compara_();
+    Logger.log(dif.length ? "ATENÇÃO: diferenças em " + dif.join(", ") + ". Mande um print para o Claude." : "Cópia completa e conferida. Modo agora: duplo (a planilha continua mandando).");
+  });
+}
+// 3) Confere planilha x Supabase (pode rodar quantas vezes quiser)
+function conferirSupabase() {
+  const dif = locked_(() => compara_());
+  Logger.log(dif.length ? "ATENÇÃO: diferenças em " + dif.join(", ") + "." : "Tudo igual nas " + Object.keys(SHEETS).length + " tabelas. Modo atual: " + banco_());
+}
+// 4) O app passa a ler do Supabase; a planilha continua recebendo tudo como backup
+function usarSupabase() {
+  locked_(() => {
+    if (banco_() !== "duplo") throw new Error("Rode antes copiarParaSupabase (modo atual: " + banco_() + ").");
+    const dif = compara_();
+    if (dif.length) throw new Error("Planilha e Supabase estão diferentes em " + dif.join(", ") + ". Rode copiarParaSupabase de novo.");
+    P_().setProperty("BANCO", "supabase+backup");
+    Logger.log("Pronto: o Ser agora lê do Supabase e grava também na planilha (backup).");
+  });
+}
+// 5) Só depois da sua confirmação: para de gravar na planilha (ela fica guardada como está)
+function finalizarSupabase() {
+  locked_(() => {
+    if (banco_() !== "supabase+backup") throw new Error("Rode antes usarSupabase (modo atual: " + banco_() + ").");
+    P_().setProperty("BANCO", "supabase");
+    Logger.log("Pronto: o Ser usa só o Supabase. A planilha ficou guardada como estava hoje.");
+  });
+}
+// Voltar atrás: o Ser volta a usar só a planilha. Se ela estava parada, primeiro traz tudo do Supabase para ela.
+function voltarParaPlanilha() {
+  locked_(() => {
+    if (banco_() === "supabase") {
+      const sb = sbRpc_("ser_ler", { tabelas: Object.keys(SHEETS).map(sbNome_) });
+      P_().setProperty("BANCO", "planilha");
+      Object.keys(SHEETS).forEach(n => write_(n, (sb[sbNome_(n)] || []).map(r => deSb_(n, r))));
+    }
+    P_().setProperty("BANCO", "planilha");
+    Logger.log("Pronto: o Ser voltou a usar só a planilha.");
+  });
 }
 
 // ---------- Login por código enviado ao e-mail ----------
