@@ -3,7 +3,7 @@
 const { execFileSync } = require("child_process");
 const PG = ["-h", "/tmp/pg", "-p", "5433", "-U", "postgres", "-d", process.env.PGDB || "ser", "-tAq", "-v", "ON_ERROR_STOP=1"];
 const sql = q => execFileSync("psql", PG, { input: q, encoding: "utf8", maxBuffer: 1 << 28 });
-sql("truncate " + ["membros","eventos","disponibilidade","escala","enviados","reunioes","sugestoes","arquivos","avisos","aparelhos","recusas","trocas","checklist","repertorio"].map(t => "ser_" + t).join(",") + " restart identity;");
+sql("truncate " + ["membros","eventos","disponibilidade","escala","enviados","reunioes","sugestoes","arquivos","avisos","aparelhos","recusas","trocas","checklist","repertorio","ausencias","treinos","acompanha"].map(t => "ser_" + t).join(",") + " restart identity;");
 const M = require("./mock-orig.cjs");
 global.__sbCalls = [];
 M.ctx.UrlFetchApp.fetch = (url, opt) => {

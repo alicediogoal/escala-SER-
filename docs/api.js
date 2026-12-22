@@ -2,7 +2,7 @@
 const TK = "ser_token";
 let token = null, codeFor = "", codeMail = "", offline = false;
 try { token = localStorage.getItem(TK); } catch (e) {}
-S = { members: [], avail: {}, scale: {}, status: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], recusas: [], trocas: [], checklist: {}, rep: {}, nid: 10 };
+S = { members: [], avail: {}, scale: {}, status: {}, notes: {}, pub: {}, funcs: {}, meets: [], sugs: [], files: [], extra: [], recusas: [], trocas: [], checklist: {}, rep: {}, ausencias: [], treinos: [], acompanha: [], nid: 10 };
 me = null;
 
 const KIND = { "Imagens": "Imagem", "Vídeos": "Vídeo", "Áudios": "Áudio" };
@@ -57,6 +57,8 @@ async function carregar() {
     if (Object.keys(st).length) S.status[e.date] = st;
   });
   S.recusas = s.recusas || []; S.trocas = s.trocas || []; S.checklist = s.checklist || {};
+  S.v20 = !!s.ausencias;   // servidor já atualizado para a ser-v20
+  S.ausencias = s.ausencias || []; S.treinos = s.treinos || []; S.acompanha = s.acompanha || []; S.backup = s.backup || null;
   S.rep = {}; (s.reps || []).forEach(x => { S.rep[x.date] = x; });
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
@@ -275,7 +277,7 @@ async function autoEscala(datas, btn) {
     const r = await call("escala.auto", { dates: vagas, sugerir });
     await carregar();
     const falta = r.datas.filter(x => x.faltou.length).map(x => fmtTxt(x.date) + ": " + x.faltou.join(", "));
-    alert(r.total ? r.total + (r.total > 1 ? " funções preenchidas." : " função preenchida.") + (r.sugeridos ? " " + r.sugeridos + (r.sugeridos > 1 ? " pessoas foram sugeridas" : " pessoa foi sugerida") + " sem ter marcado disponibilidade e já " + (r.sugeridos > 1 ? "receberam" : "recebeu") + " o convite para confirmar." : "") + " Confira e toque em Finalizar escala em cada dia." + (falta.length ? "\n\nSem ninguém " + (sugerir ? "no ministério" : "disponível") + ":\n" + falta.join("\n") : "")
+    alert(r.total ? r.total + (r.total > 1 ? " funções preenchidas." : " função preenchida.") + (r.sugeridos ? " " + r.sugeridos + (r.sugeridos > 1 ? " pessoas foram sugeridas" : " pessoa foi sugerida") + " sem ter marcado disponibilidade e já " + (r.sugeridos > 1 ? "receberam" : "recebeu") + " o convite para confirmar." : "") + (r.treinando ? " " + r.treinando + " em treinamento, junto com o titular." : "") + (tab === "mes" ? " Confira as datas abaixo e toque em Finalizar." : " Confira e toque em Finalizar escala.") + (falta.length ? "\n\nSem ninguém " + (sugerir ? "no ministério" : "disponível") + ":\n" + falta.join("\n") : "")
       : "Nada para preencher: as funções já estão escolhidas ou ninguém marcou disponibilidade." + (falta.length ? "\n\nSem ninguém disponível:\n" + falta.join("\n") : ""));
   } catch (e) { alert(e.message); }
   finally { busy = false; R(); }
@@ -284,7 +286,7 @@ function autoDia(btn) { autoEscala([day], btn); }
 function autoMes(btn) {
   const m = mesDe(day), l = days.filter(d => mesDe(d) === m && !S.pub[d] && !semCulto(d));
   if (!l.length) return alert("Todas as datas deste mês já estão finalizadas.");
-  if (!confirm("Preencher automaticamente as funções vazias de " + l.length + " datas de " + nomeMes(m) + "? O que você já escolheu não muda.")) return;
+  if (!confirm("Preencher automaticamente as funções vazias de " + l.length + (l.length > 1 ? " datas de " : " data de ") + nomeMes(m) + "? O que você já escolheu não muda.")) return;
   autoEscala(l, btn);
 }
 // Membro: "Não vou poder ir"
@@ -335,6 +337,44 @@ async function cancelarTroca(id, btn) {
   try { await call("troca.cancelar", { id }); await carregar(); } catch (e) { alert(e.message); }
   finally { busy = false; R(); }
 }
+// ---------- ser-v20: ausência, treinamento, finalizar o mês e backup ----------
+async function acao(btn, texto, fn) {   // trava o botão, chama o servidor e atualiza a tela
+  if (busy) return;
+  busy = true; trava(btn, texto);
+  try { await fn(); } catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
+  finally { busy = false; R(); }
+}
+function addAus(btn) {
+  const ini = document.getElementById("ai").value, fim = document.getElementById("af").value;
+  if (!ini || !fim) return alert("Informe o primeiro e o último dia.");
+  if (fim < ini) return alert("O último dia precisa ser depois do primeiro.");
+  return acao(btn, "Salvando...", async () => {
+    const r = await call("ausencia.add", { ini, fim });
+    await carregar();
+    if (!r.escalado.length) return alert("Pronto! De " + dataBr(ini) + " a " + dataBr(fim) + " você não será escalado.");
+    if (!confirm("Ausência marcada. Mas você já está na escala em:\n" + r.escalado.map(fmtTxt).join("\n") + "\n\nQuer sair dessas escalas agora? O líder será avisado para escolher outra pessoa.")) return;
+    for (const d of r.escalado) await call("escala.sair", { date: d, motivo: "Ausência de " + dataBr(ini) + " a " + dataBr(fim) });
+    await carregar();
+    alert("Pronto. O líder foi avisado.");
+  });
+}
+function delAus(id, btn) {
+  if (busy || !confirm("Apagar este período? Depois, marque de novo as datas em que você pode servir.")) return;
+  return acao(btn, "Apagando...", async () => { await call("ausencia.del", { id }); await carregar(); });
+}
+async function setTreino(id, cargo, on) { try { await call("treino.set", { id, cargo, on }); await carregar(); R(); } catch (e) { falha(e); } }
+async function setAcomp(i, v) { const d = day; try { await call("acompanha.set", { date: d, cargo: CARGOS[i][0], id: +v || 0 }); await carregar(); R(); } catch (e) { falha(e); } }
+function finalizaMes(btn) {
+  const l = datasMes(mesDe(day)).filter(marcada), vagas = l.filter(d => vagasDe(d).length);
+  if (!l.length || busy) return;
+  if (!confirm("Finalizar " + l.length + (l.length > 1 ? " datas" : " data") + " de " + nomeMes(mesDe(day)) + "? Cada pessoa recebe um aviso com as datas dela." + (vagas.length ? "\n\nAtenção, ainda há vaga aberta em:\n" + vagas.map(d => fmtTxt(d) + ": " + vagasDe(d).map(i => CARGOS[i][0]).join(", ")).join("\n") : ""))) return;
+  return acao(btn, "Finalizando...", async () => {
+    const r = await call("mes.finalizar", { dates: l });
+    mesMarca = {}; await carregar();
+    alert(r.total ? r.total + (r.total > 1 ? " datas finalizadas. " : " data finalizada. ") + r.avisados + (r.avisados === 1 ? " pessoa foi avisada." : " pessoas foram avisadas.") : "Nada para finalizar: estas datas já estavam finalizadas.");
+  });
+}
+function fazBackup(btn) { return acao(btn, "Salvando a cópia...", async () => { const r = await call("backup.agora"); await carregar(); alert("Backup salvo na pasta Ser - Backups do Drive: " + r.nome); }); }
 // Checklist por função (ADM e líder)
 async function salvaChecklist(btn) {
   if (busy) return;
