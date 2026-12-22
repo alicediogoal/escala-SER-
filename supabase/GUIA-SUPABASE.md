@@ -25,7 +25,7 @@ Este Codigo.gs já inclui tudo das versões v18 e v19 (repertório e líderes po
 2. No menu da esquerda, clique em **SQL Editor** e depois em **New query** (ou no **+**).
 3. Abra o arquivo **ser-supabase.sql**, copie **tudo** e cole no SQL Editor. Clique em **Run**.
    Tem que aparecer **Success. No rows returned**. Se aparecer uma janela avisando de "destructive operation", clique em **Run this query** (o SQL só apaga tabelas e regras do próprio Ser, que começam com `ser_`).
-4. No menu da esquerda, clique em **Table Editor**: devem aparecer 14 tabelas começando com `ser_`.
+4. No menu da esquerda, clique em **Table Editor**: devem aparecer 17 tabelas começando com `ser_`.
 5. Clique em **Connect** (no topo) e copie o **Project URL** (termina em `.supabase.co`). Cole num bloco de notas.
 6. Clique na engrenagem **Project Settings** > **API Keys**. Em **Secret keys**, clique no olho para mostrar a chave `sb_secret_...` e copie. Cole no bloco de notas.
    **Essa chave é secreta:** não mande para ninguém, nem no chat, nem no GitHub.
@@ -42,7 +42,7 @@ Se algum botão estiver com outro nome, me mande um print.
 9. No menu da esquerda, clique em **Editor** (`< >`), abra **Codigo.gs**, apague tudo (Ctrl+A, Delete) e cole o novo `apps-script/Codigo.gs`. Clique em **Salvar** (disquete).
 10. Na barra de cima, na lista de funções (ao lado de **Depurar**), escolha **ativarSupabase** e clique em **Executar**.
     Se pedir permissão: **Revisar permissões** > escolha a conta do Ser > **Avançado** > **Acessar Ser (não seguro)** > **Permitir**.
-    No **Registro de execução** tem que aparecer: `Supabase ligado (...). Tabelas encontradas: 14 de 14`.
+    No **Registro de execução** tem que aparecer: `Supabase ligado (...). Tabelas encontradas: 17 de 17`.
 11. Clique em **Implantar > Gerenciar implantações**, no lápis ✏️, em **Versão** escolha **Nova versão** e clique em **Implantar**.
     Até aqui nada mudou para ninguém: o Ser continua usando só a planilha.
 12. Escolha **copiarParaSupabase** e clique em **Executar**. No registro tem que aparecer uma linha ✔ para cada aba e, no fim,
@@ -53,7 +53,7 @@ Se algum botão estiver com outro nome, me mande um print.
 
 ## Nas próximas 2 semanas
 - Use o Ser normalmente (pelo menos 2 domingos e 2 quartas).
-- Uma vez por semana, rode **conferirSupabase**: tem que aparecer `Tudo igual nas 14 tabelas`.
+- Uma vez por semana, rode **conferirSupabase**: tem que aparecer `Tudo igual nas 17 tabelas`.
 - Quando estiver tudo certo, me avise. Aí você roda **finalizarSupabase** e a planilha para de receber mudanças (fica guardada, nada é apagado).
 
 ## Se algo der errado

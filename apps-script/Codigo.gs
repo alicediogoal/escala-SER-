@@ -20,12 +20,16 @@ const SHEETS = {
   Trocas: ["id", "data", "cargo", "de", "para", "status", "criado", "motivo"],   // status: aberta | aguardando (alguém assumiu, falta o líder) | aprovada | cancelada
   Checklist: ["cargo", "itens"],   // itens: um por linha
   Repertorio: ["data", "texto", "membro", "atualizado", "versao"],   // ser-v18: músicas do culto (coladas do LouveApp); membro = quem salvou
+  Ausencias: ["id", "membro", "inicio", "fim", "criado"],   // ser-v20: período em que a pessoa não pode servir
+  Treinos: ["membro", "cargo"],   // ser-v20: quem está aprendendo qual função (não entra como titular nela)
+  Acompanha: ["data", "cargo", "membro"],   // ser-v20: quem acompanha o titular em cada dia (em treinamento, não ocupa a vaga)
 };
 const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum" };
 const MINS = ["follow", "som", "ilum"];
 // Líder de área (ser-v19): escala, aprova trocas e escreve o checklist só das funções da área dele.
 const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
 const ROLES = ["admin", "pastor", "lider", "member", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM
+const NOVAS = ["Ausencias", "Treinos", "Acompanha"];   // tabelas da ser-v20 (no Supabase: rode o ser-v20.sql)
 const NUM = ["id", "membro", "kb", "de", "para"];
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -104,6 +108,12 @@ function route_(r) {
     case "checklist.set": return locked_(() => checklistSet_(me, r));
     case "participacao": return participacao_(me, r);
     case "repertorio.set": return locked_(() => repertorioSet_(me, r));
+    case "ausencia.add": return locked_(() => ausenciaAdd_(me, r));
+    case "ausencia.del": return locked_(() => ausenciaDel_(me, r));
+    case "treino.set": return locked_(() => treinoSet_(me, r));
+    case "acompanha.set": return locked_(() => acompanhaSet_(me, r));
+    case "mes.finalizar": return locked_(() => mesFinalizar_(me, r));
+    case "backup.agora": return backupAgora_(me);
   }
   fail_("Ação desconhecida", 400);
 }
@@ -133,6 +143,9 @@ function cargosDo_(ev) {
   const l = f.split(",").filter(c => CARGOS[c]);
   return l.length ? l : Object.keys(CARGOS);
 }
+// Período de ausência e treinamento (ser-v20)
+const ausente_ = (id, d, aus) => (aus || rows_("Ausencias")).some(a => a.membro === id && a.inicio <= d && d <= a.fim);
+const emTreino_ = (id, c, tre) => (tre || rows_("Treinos")).some(t => t.membro === id && t.cargo === c);
 const diasEntre_ = (a, b) => Math.round(Math.abs(Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 
 // Cache só durante uma chamada (acelera: abre a planilha uma vez e lê cada aba uma vez)
@@ -151,8 +164,9 @@ function rows_(n) {
   if (!MEMO_[n]) { if (lePlanilha_()) MEMO_[n] = readRows_(n); else sbCarrega_(MEMO_.__sb ? [n] : Object.keys(SHEETS)); }   // Supabase: tudo numa chamada só
   return MEMO_[n].map(o => Object.assign({}, o));
 }
-function readRows_(n) {
-  const v = sh_(n).getDataRange().getValues(), h = v.shift() || [];
+function readRows_(n) { return linhas_(sh_(n)); }
+function linhas_(s) {
+  const v = s.getDataRange().getValues(), h = v.shift() || [];
   return v.filter(r => r.some(c => c !== "")).map(r => {
     const o = {};
     h.forEach((k, i) => {
@@ -215,7 +229,13 @@ function sbRpc_(fn, body) {
   return txt ? JSON.parse(txt) : null;
 }
 function sbCarrega_(nomes) {
-  const d = sbRpc_("ser_ler", { tabelas: nomes.map(sbNome_) });
+  let d;
+  try { d = sbRpc_("ser_ler", { tabelas: nomes.map(sbNome_) }); }
+  catch (e) {   // o ser-v20.sql ainda não rodou: o app segue como na v19, sem as novidades
+    if (!/tabela desconhecida/.test(e.message)) throw e;
+    d = sbRpc_("ser_ler", { tabelas: nomes.filter(n => !NOVAS.includes(n)).map(sbNome_) });
+    MEMO_.__semV20 = true;
+  }
   nomes.forEach(n => { MEMO_[n] = (d[sbNome_(n)] || []).map(r => deSb_(n, r)); });
   MEMO_.__sb = true;
 }
@@ -238,7 +258,7 @@ function compara_() {
 function ativarSupabase() {
   const t0 = Date.now(), d = sbRpc_("ser_conferir", {});
   Logger.log("Supabase ligado (" + (Date.now() - t0) + " ms). Tabelas encontradas: " + Object.keys(d).length + " de " + Object.keys(SHEETS).length + ". Modo atual: " + banco_());
-  if (Object.keys(d).length !== Object.keys(SHEETS).length) throw new Error("Faltam tabelas no Supabase: rode o ser-supabase.sql de novo no SQL Editor.");
+  if (Object.keys(d).length !== Object.keys(SHEETS).length) throw new Error("Faltam tabelas no Supabase: rode o ser-v20.sql (ou o ser-supabase.sql completo) no SQL Editor.");
 }
 // 2) Copia todas as abas para o Supabase e passa a gravar nas duas (modo "duplo")
 function copiarParaSupabase() {
@@ -378,13 +398,22 @@ function notifs_(me, mem, eventos, scale, av) {
       title: nivel === "hoje" ? "Hoje você serve" : nivel === "amanha" ? "Amanhã você serve" : "Você está na escala",
       text: fmtBr_(e.data) + (e.titulo ? " · " + e.titulo : "") + ": " + cg.join(", ") + "." + (e.obs ? " Observação do líder: " + e.obs : "") });
   });
+  // 1b) em treinamento: acompanha o titular numa escala finalizada
+  const acomp = rows_("Acompanha"), treinos = rows_("Treinos"), aus = rows_("Ausencias");
+  acomp.filter(x => x.membro === me.id && x.data >= hoje && x.data <= fim).forEach(x => {
+    const e = eventos.find(y => y.data === x.data && y.publicado === "1");
+    if (!e) return;
+    const ide = "tre:" + x.data + ":" + x.cargo;
+    out.push({ id: ide, k: ide, type: "escala", level: x.data === hoje ? "hoje" : x.data === amanha ? "amanha" : "info", date: x.data, act: "", title: "Você acompanha na escala",
+      text: fmtBr_(x.data) + (e.titulo ? " · " + e.titulo : "") + ": " + rotuloTreino_(x, scale, mem) + "." + (e.obs ? " Observação do líder: " + e.obs : "") });
+  });
   // 2) funções sem ninguém disponível nas 2 próximas datas (líderes veem todas; membros, as do seu ministério)
   proximasDatas_(2, eventos).forEach(d => {
     const abertas = cargosDo_(eventos.find(e => e.data === d)).filter(c => {
       if (scale.some(x => x.data === d && x.cargo === c)) return false;
-      return !mem.some(m => minsDe_(m).includes(CARGOS[c]) && av.some(a => a.membro === m.id && a.data === d));
+      return !mem.some(m => minsDe_(m).includes(CARGOS[c]) && !emTreino_(m.id, c, treinos) && av.some(a => a.membro === m.id && a.data === d));
     }).filter(c => seeVagas || meus.includes(CARGOS[c]) || podeCargo_(me, c));
-    if (!abertas.length) return;
+    if (!abertas.length || (!seeVagas && ausente_(me.id, d, aus))) return;
     const euDisp = av.some(a => a.membro === me.id && a.data === d);
     out.push({ id: "vaga:" + d + ":" + abertas.join("+"), k: "vaga:" + d + (d <= amanha ? ":urgente" : ":aviso"), type: "vaga", level: "alerta", date: d, act: (!seeVagas && !euDisp) ? "disp" : "",
       title: "Sem pessoas disponíveis",
@@ -399,7 +428,7 @@ function notifs_(me, mem, eventos, scale, av) {
   // 4) a partir do dia 25: marcar a disponibilidade do próximo mês
   if (Number(hoje.slice(8)) >= 25) {
     const y = Number(hoje.slice(0, 4)), mo = Number(hoje.slice(5, 7)), ym = (mo === 12 ? y + 1 : y) + "-" + String(mo === 12 ? 1 : mo + 1).padStart(2, "0");
-    if (!av.some(a => a.membro === me.id && a.data.slice(0, 7) === ym))
+    if (!av.some(a => a.membro === me.id && a.data.slice(0, 7) === ym) && !aus.some(a => a.membro === me.id && a.inicio <= ym + "-01" && a.fim >= ym + "-28"))
       out.push({ id: "disp:" + ym, k: "disp:" + ym, type: "disp", level: "info", date: ym + "-01", act: "disp", title: "Marque sua disponibilidade",
         text: "Já dá para marcar as datas de " + MESES[Number(ym.slice(5)) - 1] + ". Assim o líder monta a escala com tempo." });
   }
@@ -441,7 +470,7 @@ function notifs_(me, mem, eventos, scale, av) {
 }
 
 // ---------- Avisos automáticos por e-mail + registro de quem foi avisado ----------
-function avisosAuto() { locked_(() => { limpeza_(); avisosAuto_(false); lembretePendentes_(); }); }   // gatilho de hora em hora (avisos só das 7h às 21h)
+function avisosAuto() { locked_(() => { limpeza_(); avisosAuto_(false); lembretePendentes_(); }); backupSemanal_(); }   // gatilho de hora em hora (avisos só das 7h às 21h)
 function emailAviso_(m, n) {
   const link = P_().getProperty("APP_URL"), nome = m.nome.split(" ")[0];
   const assunto = n.type === "escala" ? "Ser: você está na escala (" + fmtBr_(n.date) + ")"
@@ -482,13 +511,15 @@ function avisosAuto_(forcar, dataAlvo, filtro) {
   if (base) P_().setProperty("AUTO_BASE", "ok");
 }
 // Aviso direto para algumas pessoas: notificação no celular; se não chegou, e-mail; e fica no Registro de avisos.
-// msg: { title, body, tag, url }
+// msg: { title, body, tag, url } ou uma função que recebe o id e devolve a mensagem da pessoa
 function avisa_(ids, msg, tipo, data) {
   const mem = rows_("Membros"), link = P_().getProperty("APP_URL"), agora = nowStr_();
+  const novos = [], deQuem = msg;
   let cota = MailApp.getRemainingDailyQuota();
   ids.forEach(id => {
     const m = mem.find(x => x.id === id);
     if (!m || m.funcao === "inativo") return;
+    const msg = typeof deQuem === "function" ? deQuem(id) : deQuem;
     const p = pushPara_(m.id, msg);
     let st = "via push";
     if (!p.n) {
@@ -500,8 +531,10 @@ function avisa_(ids, msg, tipo, data) {
         catch (e) { st = "falha: " + e.message; }
       }
     }
-    add_("Avisos", { chave: msg.tag, membro: m.id, tipo, data: data || "", titulo: msg.title, criado: agora, email: st, visto: "", push: p.st });
+    novos.push({ chave: msg.tag, membro: m.id, tipo, data: data || "", titulo: msg.title, criado: agora, email: st, visto: "", push: p.st });
   });
+  if (novos.length === 1) add_("Avisos", novos[0]);
+  else if (novos.length) write_("Avisos", rows_("Avisos").concat(novos));   // várias pessoas: grava uma vez só
 }
 // Sugerido que não respondeu em 24 horas: recebe um lembrete (uma vez). Roda no gatilho de hora em hora.
 function lembretePendentes_() {
@@ -521,7 +554,7 @@ function lembretePendentes_() {
   write_("Escala", all);
 }
 function pushMsg_(m, n) {
-  return { title: n.type === "escala" ? "Você está na escala" : n.type !== "vaga" ? n.title : m.funcao === "member" ? "Precisamos de você" : "Faltam voluntários",
+  return { title: n.type === "escala" ? n.k.indexOf("tre:") === 0 ? n.title : "Você está na escala" : n.type !== "vaga" ? n.title : m.funcao === "member" ? "Precisamos de você" : "Faltam voluntários",
     body: n.text.length > 400 ? n.text.slice(0, 397) + "..." : n.text, tag: n.k, url: n.type === "reuniao" ? "./?aba=reunioes" : n.type === "disp" ? "./?aba=datas" : "./?aba=avisos" };
 }
 function avisosLidos_(me, r) {   // a pessoa abriu ou dispensou o aviso no app
@@ -577,6 +610,10 @@ function state_(me) {
     reps: rows_("Repertorio").filter(x => x.data >= today && String(x.texto || "").trim() && (see || evAll.some(e => e.data === x.data && e.publicado === "1")))
       .map(x => ({ date: x.data, text: x.texto, by: nome(x.membro), at: x.atualizado, v: Number(x.versao || 1) })),
     checklist: Object.fromEntries(rows_("Checklist").filter(c => CARGOS[c.cargo]).map(c => [c.cargo, String(c.itens || "").split("\n").map(x => x.trim()).filter(Boolean)])),
+    ausencias: MEMO_.__semV20 ? undefined : rows_("Ausencias").filter(a => a.fim >= today && (see || a.membro === me.id)).sort((a, b) => a.inicio < b.inicio ? -1 : 1).map(a => ({ id: a.id, membro: a.membro, ini: a.inicio, fim: a.fim })),
+    treinos: rows_("Treinos").filter(t => CARGOS[t.cargo] && (see || t.membro === me.id)).map(t => ({ membro: t.membro, cargo: t.cargo })),
+    acompanha: rows_("Acompanha").filter(x => x.data >= today && (see || evAll.some(e => e.data === x.data && e.publicado === "1"))).map(x => ({ date: x.data, cargo: x.cargo, membro: x.membro })),
+    backup: me.funcao === "admin" ? { ultimo: P_().getProperty("BACKUP_ULTIMO") || "", erro: P_().getProperty("BACKUP_ERRO") || "" } : undefined,
     mine: av.filter(a => a.membro === me.id).map(a => a.data),
     availability: see ? av.filter(a => a.data >= today).map(a => ({ membro: a.membro, data: a.data })) : [],
     meetings: rows_("Reunioes").filter(x => String(x.inicio).slice(0, 10) >= today && (see || x.ministerio === "geral" || mins.includes(x.ministerio)))
@@ -588,7 +625,7 @@ function state_(me) {
 
 // ---------- Ações ----------
 function availSet_(me, r) {
-  const today = today_(), dates = [...new Set((r.dates || []).filter(d => validDate_(d) && d >= today))];
+  const today = today_(), dates = [...new Set((r.dates || []).filter(d => validDate_(d) && d >= today))].filter(d => !ausente_(me.id, d));   // dentro do período de ausência não vale
   const keep = rows_("Disponibilidade").filter(a => !(a.membro === me.id && a.data >= today));
   write_("Disponibilidade", keep.concat(dates.map(d => ({ membro: me.id, data: d }))));
   return true;
@@ -605,13 +642,15 @@ function eventPut_(me, r) {
   }
   const mem = rows_("Membros"), todas = rows_("Escala"), antes = todas.filter(s => s.data === d), sc = todas.filter(s => s.data !== d);
   if (area) antes.filter(s => !podeCargo_(me, s.cargo)).forEach(s => sc.push(s));   // as outras áreas não mudam
-  const av = rows_("Disponibilidade"), agora = nowStr_();
+  const av = rows_("Disponibilidade"), agora = nowStr_(), aus = rows_("Ausencias"), tre = rows_("Treinos");
   let convites = 0;
   Object.keys(r.scale || {}).forEach(c => {
     if (!CARGOS[c] || !r.scale[c] || !podeCargo_(me, c)) return;
     const m = mem.find(x => x.id === Number(r.scale[c]));
     if (!m || m.funcao === "inativo" || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
     const velho = antes.find(s => s.cargo === c && s.membro === m.id);
+    if (!velho && ausente_(m.id, d, aus)) fail_(m.nome + " marcou ausência neste período. Escolha outra pessoa.", 400);
+    if (!velho && emTreino_(m.id, c, tre)) fail_(m.nome + " está em treinamento em " + c + ": entra só como acompanhante.", 400);
     if (velho) sc.push(velho);   // mesma pessoa na mesma função: mantém a confirmação
     else if (av.some(a => a.membro === m.id && a.data === d)) sc.push({ data: d, cargo: c, membro: m.id, status: "" });
     else {   // sem disponibilidade marcada: vira sugestão e a pessoa recebe o convite para confirmar
@@ -625,6 +664,7 @@ function eventPut_(me, r) {
   evs.push({ data: d, titulo: String(r.title || ""), publicado: r.published ? "1" : "", obs: String(r.note || ""), funcoes });
   write_("Eventos", evs);
   write_("Escala", sc);
+  limpaAcomp_(d, sc, cargosDo_({ funcoes }));
   if (convites) avisosAuto_(true, null, n => n.type === "convite" && n.date === d);   // convite sai na hora
   if (r.published && area) avisosAuto_(true, d);   // líder de área mudou escala já finalizada: quem entrou recebe na hora
   if (r.published && !area) {   // escala finalizada depois do horário padrão: avisa na hora
@@ -645,6 +685,7 @@ function eventDel_(me, r) {
     write_("Eventos", rows_("Eventos").filter(e => e.data !== d));
     write_("Escala", rows_("Escala").filter(s => s.data !== d));
     write_("Disponibilidade", rows_("Disponibilidade").filter(a => a.data !== d));
+    limpaAcomp_(d, [], []);
   }
   return true;
 }
@@ -657,6 +698,8 @@ function memberRole_(me, r) {
     const hoje = today_(), id = Number(r.id);
     write_("Escala", rows_("Escala").filter(x => !(x.membro === id && x.data >= hoje)));
     write_("Disponibilidade", rows_("Disponibilidade").filter(x => !(x.membro === id && x.data >= hoje)));
+    const ac = rows_("Acompanha"), fica = ac.filter(x => !(x.membro === id && x.data >= hoje));
+    if (fica.length < ac.length) write_("Acompanha", fica);
   }
   return true;
 }
@@ -715,7 +758,7 @@ function suggestionAdd_(me, r) {
 
 // ---------- Escala automática (rascunho para o líder revisar) ----------
 // Preenche só as funções vazias de datas ainda não finalizadas, entre quem marcou disponibilidade e é do ministério.
-// Prioridade: quem serviu menos nos últimos 6 meses; depois quem está há mais tempo sem servir;
+// Prioridade (rodízio): quem serviu menos nos últimos 6 meses, sem passar de umas 3 vezes a mais que os outros no mês; depois quem está há mais tempo sem servir;
 // evita a mesma pessoa em cultos seguidos (até 4 dias) e procura variar a função; 1 função por pessoa no dia.
 function escalaAuto_(me, r) {
   needEscala_(me);   // líder de área: só preenche as funções da área dele
@@ -724,6 +767,7 @@ function escalaAuto_(me, r) {
   const mem = ativos_(rows_("Membros")), av = rows_("Disponibilidade");
   let evs = rows_("Eventos"); const sc = rows_("Escala");
   const pubs = new Set(evs.filter(e => e.publicado === "1").map(e => e.data));
+  const aus = rows_("Ausencias"), tre = rows_("Treinos"), acomp = rows_("Acompanha"), novosAc = [];
   const hist = {};
   const h_of = id => hist[id] || (hist[id] = { n: 0, datas: [], cargos: {} });
   const conta = (id, d, c) => { const h = h_of(id); h.n++; h.datas.push(d); h.cargos[c] = (h.cargos[c] || 0) + 1; };
@@ -739,11 +783,11 @@ function escalaAuto_(me, r) {
     if (ev && ev.publicado === "1") return;   // escala finalizada não é mexida
     const precisa = cargosDo_(ev);
     if (!precisa.length) return;               // sem culto
-    const usados = new Set(sc.concat(novos).filter(s => s.data === d).map(s => s.membro));
+    const usados = new Set(sc.concat(novos, acomp).filter(s => s.data === d).map(s => s.membro));
     const livres = precisa.filter(c => podeCargo_(me, c) && !sc.concat(novos).some(s => s.data === d && s.cargo === c));
-    const cand = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && av.some(a => a.membro === m.id && a.data === d));
+    const cand = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && !emTreino_(m.id, c, tre) && av.some(a => a.membro === m.id && a.data === d));
     // sem ninguém disponível: sugere alguém do ministério (menos quem já recusou esta data); a pessoa confirma pelo app
-    const sugest = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && !recusou.some(x => x.membro === m.id && x.data === d));
+    const sugest = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && !emTreino_(m.id, c, tre) && !ausente_(m.id, d, aus) && !recusou.some(x => x.membro === m.id && x.data === d));
     livres.sort((a, b) => cand(a).length - cand(b).length);   // a função mais difícil de preencher primeiro
     const feitos = [], faltou = [];
     livres.sort((a, b) => (cand(a).length ? 0 : 1) - (cand(b).length ? 0 : 1));   // primeiro quem marcou disponibilidade; sugestões por último
@@ -751,24 +795,46 @@ function escalaAuto_(me, r) {
       let l = cand(c), sug = false;
       if (!l.length && r.sugerir) { l = sugest(c); sug = true; }
       if (!l.length) { faltou.push(c); return; }
-      const nota = m => h_of(m.id).n * 10 + (perto(m.id, d) ? 25 : 0) + (h_of(m.id).cargos[c] || 0) * 3;
+      // vezes neste mês + vantagem do histórico, limitada: quem chegou agora não fica com o mês quase todo
+      const noMes = m => h_of(m.id).datas.filter(x => x.slice(0, 7) === d.slice(0, 7)).length, passado = m => h_of(m.id).n - noMes(m);
+      const fez = m => h_of(m.id).cargos[c] || 0, menor = Math.min(...l.map(passado)), menorC = Math.min(...l.map(fez));
+      const nota = m => (noMes(m) + Math.min(passado(m) - menor, 3)) * 10 + (perto(m.id, d) ? 25 : 0) + Math.min(fez(m) - menorC, 3) * 3;
       l.sort((a, b) => nota(a) - nota(b) || (ultima(a.id, d) < ultima(b.id, d) ? -1 : ultima(a.id, d) > ultima(b.id, d) ? 1 : 0) || mistura(a.id, d) - mistura(b.id, d));
       const m = l[0];
       novos.push(sug ? { data: d, cargo: c, membro: m.id, status: "pendente", convidado: agora } : { data: d, cargo: c, membro: m.id, status: "" });
       usados.add(m.id); conta(m.id, d, c); feitos.push(c + ": " + m.nome + (sug ? " (a confirmar)" : "")); if (sug) sugeridos++;
     });
+    // em treinamento: acompanha o titular (uma pessoa por função), se marcou disponibilidade; dá a vez a quem acompanhou menos
+    precisa.filter(c => podeCargo_(me, c)).forEach(c => {
+      const todosAc = acomp.concat(novosAc);
+      if (!sc.concat(novos).some(s => s.data === d && s.cargo === c) || todosAc.some(x => x.data === d && x.cargo === c)) return;
+      const vezes = m => todosAc.filter(x => x.membro === m.id && x.data >= desde).length;
+      const l = mem.filter(m => minsDe_(m).includes(CARGOS[c]) && emTreino_(m.id, c, tre) && !usados.has(m.id) && !todosAc.some(x => x.data === d && x.membro === m.id) && av.some(a => a.membro === m.id && a.data === d));
+      l.sort((a, b) => vezes(a) - vezes(b) || mistura(a.id, d) - mistura(b.id, d));
+      if (l.length) novosAc.push({ data: d, cargo: c, membro: l[0].id });
+    });
     if (feitos.length && !ev) { ev = { data: d, titulo: "", publicado: "", obs: "", funcoes: "" }; evs = evs.concat([ev]); }
     resumo.push({ date: d, feitos, faltou });
   });
   if (novos.length) { write_("Escala", sc.concat(novos)); write_("Eventos", evs); }
+  if (novosAc.length) write_("Acompanha", acomp.concat(novosAc));
   if (sugeridos) avisosAuto_(true, null, n => n.type === "convite");   // convites saem na hora
-  return { total: novos.length, sugeridos, datas: resumo };
+  return { total: novos.length, sugeridos, treinando: novosAc.length, datas: resumo };
 }
 // Membro avisa que não vai poder servir (ou recusa a sugestão): sai da escala do dia e o líder recebe na hora
 function escalaSair_(me, r) {
   const d = r.date, all = rows_("Escala"), meus = all.filter(s => s.data === d && s.membro === me.id);
   if (!validDate_(d) || d < today_()) fail_("Data inválida", 400);
-  if (!meus.length) fail_("Você não está na escala deste dia", 400);
+  const ac = rows_("Acompanha"), meuAc = ac.filter(x => x.data === d && x.membro === me.id);
+  if (!meus.length && !meuAc.length) fail_("Você não está na escala deste dia", 400);
+  if (meuAc.length) write_("Acompanha", ac.filter(x => !meuAc.includes(x)));
+  if (!meus.length) {   // só acompanhava (em treinamento): a vaga do titular não muda
+    const mot = String(r.motivo || "").trim().slice(0, 300);
+    write_("Disponibilidade", rows_("Disponibilidade").filter(a => !(a.data === d && a.membro === me.id)));
+    avisa_(ativos_(rows_("Membros")).filter(m => m.id !== me.id && meuAc.some(x => podeCargo_(m, x.cargo))).map(m => m.id),
+      { title: "Treinamento", body: me.nome + " (em treinamento) não vai poder acompanhar em " + fmtBr_(d) + " (" + meuAc.map(x => x.cargo).join(", ") + ")." + (mot ? " Motivo: " + mot : ""), tag: "saida:" + d + ":" + me.id, url: "./?aba=escala" }, "saida", d);
+    return true;
+  }
   write_("Escala", all.filter(s => !(s.data === d && s.membro === me.id)));
   write_("Disponibilidade", rows_("Disponibilidade").filter(a => !(a.data === d && a.membro === me.id)));
   const sugestao = meus.some(s => s.status === "pendente"), agora = nowStr_();
@@ -791,13 +857,13 @@ function escalaResponder_(me, r) {
   if (!r.sim) return escalaSair_(me, r);
   write_("Escala", all.map(s => s.data === d && s.membro === me.id ? Object.assign(s, { status: "ok" }) : s));
   const av = rows_("Disponibilidade");
-  if (!av.some(a => a.membro === me.id && a.data === d)) add_("Disponibilidade", { membro: me.id, data: d });
+  if (!av.some(a => a.membro === me.id && a.data === d) && !ausente_(me.id, d)) add_("Disponibilidade", { membro: me.id, data: d });
   return true;
 }
 
 // ---------- Troca de escala: quem está escalado pede, alguém do ministério assume, o líder aprova ----------
 function podeAssumir_(me, t, scale) {
-  return me.funcao !== "inativo" && me.id !== t.de && minsDe_(me).includes(CARGOS[t.cargo]) && !scale.some(s => s.data === t.data && s.membro === me.id);
+  return me.funcao !== "inativo" && me.id !== t.de && minsDe_(me).includes(CARGOS[t.cargo]) && !ausente_(me.id, t.data) && !emTreino_(me.id, t.cargo) && !scale.some(s => s.data === t.data && s.membro === me.id);
 }
 function trocaPedir_(me, r) {
   const d = r.date, c = r.cargo, all = rows_("Escala");
@@ -828,6 +894,7 @@ function aplicaTroca_(t, tr) {
   const av = rows_("Disponibilidade").filter(a => !(a.data === t.data && a.membro === t.de && !all.some(s => s !== row && s.data === t.data && s.membro === t.de)));
   if (!av.some(a => a.membro === t.para && a.data === t.data)) av.push({ membro: t.para, data: t.data });
   write_("Disponibilidade", av);
+  limpaAcomp_(t.data, all);
   write_("Trocas", tr.map(x => x.id === t.id ? Object.assign(x, { para: t.para, status: "aprovada" }) : x));
   add_("Recusas", { data: t.data, cargo: t.cargo, membro: t.de, quando: nowStr_(), motivo: t.motivo, tipo: "troca" });
   const mem = rows_("Membros"), nm = id => ((mem.find(m => m.id === id) || {}).nome || "?").split(" ")[0], quando = fmtBr_(t.data);
@@ -884,16 +951,182 @@ function repertorioSet_(me, r) {
   return { avisados: rows_("Avisos").length - antes };
 }
 
+// ---------- Período de ausência (ser-v20): cada pessoa marca o seu ----------
+function ausenciaAdd_(me, r) {
+  const ini = r.ini, fim = r.fim, hoje = today_();
+  if (!validDate_(ini) || !validDate_(fim)) fail_("Informe o primeiro e o último dia", 400);
+  if (fim < ini) fail_("O último dia precisa ser depois do primeiro", 400);
+  if (fim < hoje) fail_("Este período já passou", 400);
+  if (diasEntre_(ini, fim) > 366) fail_("O período pode ter no máximo 1 ano", 400);
+  const all = rows_("Ausencias");
+  if (all.filter(a => a.membro === me.id && a.fim >= hoje).length >= 20) fail_("Você já tem 20 períodos marcados. Apague algum antes.", 400);
+  const id = all.reduce((a, x) => Math.max(a, x.id), 0) + 1;
+  add_("Ausencias", { id, membro: me.id, inicio: ini, fim, criado: nowStr_() });
+  const dentro = a => a.membro === me.id && a.data >= hoje && a.data >= ini && a.data <= fim;
+  const av = rows_("Disponibilidade"), fica = av.filter(a => !dentro(a));
+  if (fica.length < av.length) write_("Disponibilidade", fica);   // as datas do período deixam de contar como disponíveis
+  // já estava na escala nestes dias: o app pergunta se quer sair (nada sai sozinho)
+  const evs = rows_("Eventos"), ve = me.funcao !== "member";
+  const datas = rows_("Escala").filter(x => dentro(x) && (ve || x.status === "pendente" || evs.some(e => e.data === x.data && e.publicado === "1")))
+    .concat(rows_("Acompanha").filter(x => dentro(x) && (ve || evs.some(e => e.data === x.data && e.publicado === "1")))).map(x => x.data);
+  return { id, escalado: [...new Set(datas)].sort() };
+}
+function ausenciaDel_(me, r) {
+  const all = rows_("Ausencias"), fica = all.filter(a => !(a.id === Number(r.id) && a.membro === me.id));
+  if (fica.length === all.length) fail_("Período não encontrado", 404);
+  write_("Ausencias", fica);
+  return true;
+}
+
+// ---------- Voluntário em treinamento (ser-v20): ADM, líder e líder da área definem ----------
+const rotuloTreino_ = (x, scale, mem) => {
+  const t = scale.find(s => s.data === x.data && s.cargo === x.cargo), m = t && mem.find(y => y.id === t.membro);
+  return x.cargo + " (em treinamento" + (m ? ", junto com " + m.nome.split(" ")[0] : "") + ")";
+};
+// Tira do dia quem virou titular ou acompanhava uma função que não existe mais no dia
+function limpaAcomp_(d, scale, cargos) {
+  const all = rows_("Acompanha"), fica = all.filter(x => x.data !== d || (!(cargos && !cargos.includes(x.cargo)) && !scale.some(s => s.data === d && s.membro === x.membro)));
+  if (fica.length < all.length) write_("Acompanha", fica);
+}
+function treinoSet_(me, r) {   // liga ou desliga "em treinamento" de uma pessoa em uma função
+  const c = r.cargo, id = Number(r.id), m = ativos_(rows_("Membros")).find(x => x.id === id);
+  if (!CARGOS[c]) fail_("Função inválida", 400);
+  if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
+  if (!m || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não é do ministério desta função", 400);
+  const outros = rows_("Treinos").filter(t => !(t.membro === id && t.cargo === c));
+  write_("Treinos", r.on ? outros.concat([{ membro: id, cargo: c }]) : outros);
+  if (!r.on) {   // terminou o treinamento: deixa de ser acompanhante daqui para frente
+    const hoje = today_(), ac = rows_("Acompanha"), fica = ac.filter(x => !(x.membro === id && x.cargo === c && x.data >= hoje));
+    if (fica.length < ac.length) write_("Acompanha", fica);
+  }
+  return true;
+}
+function acompanhaSet_(me, r) {   // escolhe (ou tira) quem acompanha o titular em um dia
+  const d = r.date, c = r.cargo, id = Number(r.id || 0), all = rows_("Acompanha");
+  if (!validDate_(d) || d < today_() || !CARGOS[c]) fail_("Data inválida", 400);
+  if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
+  const outros = all.filter(x => !(x.data === d && x.cargo === c));
+  if (!id) { write_("Acompanha", outros); return true; }
+  const m = ativos_(rows_("Membros")).find(x => x.id === id);
+  if (!m || !emTreino_(id, c) || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não está em treinamento em " + c + ". Atualize o app.", 400);
+  if (ausente_(id, d)) fail_(m.nome + " marcou ausência neste período.", 400);
+  if (rows_("Escala").some(s => s.data === d && s.membro === id) || outros.some(x => x.data === d && x.membro === id)) fail_(m.nome + " já está na escala deste dia.", 409);
+  write_("Acompanha", outros.concat([{ data: d, cargo: c, membro: id }]));
+  avisosAuto_(true, null, n => n.k === "tre:" + d + ":" + c);   // escala já finalizada: a pessoa recebe na hora
+  return true;
+}
+
+// ---------- Finalizar várias datas de uma vez (ser-v20): cada pessoa recebe UM aviso com todas as datas dela ----------
+function mesFinalizar_(me, r) {
+  need_(me, ["admin", "lider"]);
+  const hoje = today_(), pedidas = [...new Set((r.dates || []).filter(d => validDate_(d) && d >= hoje))].sort().slice(0, 40);
+  const evs = rows_("Eventos"), sc = rows_("Escala"), ac = rows_("Acompanha"), mem = rows_("Membros");
+  const datas = pedidas.filter(d => { const e = evs.find(x => x.data === d); return e && e.publicado !== "1" && cargosDo_(e).length && sc.some(s => s.data === d); });
+  if (!datas.length) return { total: 0, avisados: 0 };
+  write_("Eventos", evs.map(e => datas.includes(e.data) ? Object.assign(e, { publicado: "1" }) : e));
+  const por = {}, junto = (id, d, t) => { const p = por[id] = por[id] || {}; (p[d] = p[d] || []).push(t); };
+  sc.filter(s => datas.includes(s.data) && s.status !== "pendente").forEach(s => junto(s.membro, s.data, s.cargo));   // quem falta confirmar já recebeu o convite
+  ac.filter(x => datas.includes(x.data)).forEach(x => junto(x.membro, x.data, x.cargo + " (em treinamento)"));
+  const mes = MESES[Number(datas[0].slice(5, 7)) - 1], ids = Object.keys(por).map(Number);
+  avisa_(ids, id => ({ title: "Escala de " + mes, tag: "mes:" + datas[0], url: "./?aba=escala",
+    body: "Você serve em: " + Object.keys(por[id]).sort().map(d => d.slice(8) + "/" + d.slice(5, 7) + " (" + por[id][d].join(", ") + ")").join("; ") + ". Abra o Ser para ver e confirmar." }), "escala", "");
+  // o resumo já avisou: não repete "Você está na escala" para as datas próximas
+  const fim = today_(14), agora = nowStr_(), log = rows_("Avisos"), extra = [];
+  const marca = (membro, chave, data) => { if (!log.some(l => l.membro === membro && l.chave === chave)) extra.push({ chave, membro, tipo: "escala", data, titulo: "Você está na escala", criado: agora, email: "via resumo", visto: "", push: "" }); };
+  datas.filter(d => d <= fim).forEach(d => {
+    ids.forEach(id => { const cg = sc.filter(s => s.data === d && s.membro === id && s.status !== "pendente").map(s => s.cargo); if (cg.length) marca(id, "esc:" + d + ":" + cg.sort().join("+"), d); });
+    ac.filter(x => x.data === d).forEach(x => marca(x.membro, "tre:" + d + ":" + x.cargo, d));
+  });
+  if (extra.length) write_("Avisos", log.concat(extra));
+  const h = Number(Utilities.formatDate(new Date(), TZ, "H"));
+  if (datas.includes(today_(1)) && h >= 9) remind_(1, "D-1");
+  if (datas.includes(hoje) && h >= 7) remind_(0, "D0");
+  avisosAuto_(true, null, n => n.type === "repertorio" && datas.includes(n.date));
+  return { total: datas.length, avisados: ids.length };
+}
+
+// ---------- Backup semanal (ser-v20): uma planilha nova na pasta "Ser - Backups" do Drive ----------
+// Lê os dados de onde o app estiver usando (Supabase ou planilha). Roda junto com o gatilho de hora em hora: não precisa de setup.
+const BACKUPS_GUARDADOS = 12;   // cópias semanais guardadas (cerca de 3 meses); as mais antigas vão para a lixeira do Drive
+function pastaBackup_() {
+  const id = P_().getProperty("DIR_BKP");
+  if (id) try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { console.error(e.message); }
+  const f = DriveApp.createFolder("Ser - Backups");
+  P_().setProperty("DIR_BKP", f.getId());
+  return f;
+}
+function fazBackup_(prefixo) {
+  const nomes = Object.keys(SHEETS), nome = prefixo + " " + nowStr_().replace(":", "h");
+  const dados = locked_(() => { Object.keys(MEMO_).forEach(k => delete MEMO_[k]); return nomes.map(n => rows_(n)); });   // lê tudo de uma vez; a gravação do arquivo não trava o app
+  if (!dados[nomes.indexOf("Membros")].length) throw new Error("nenhum membro encontrado: backup não gravado");
+  const ss = SpreadsheetApp.create(nome), arq = DriveApp.getFileById(ss.getId());
+  try {
+    nomes.forEach((n, i) => {
+      const h = SHEETS[n], v = [h].concat(dados[i].map(o => h.map(k => (o[k] === undefined || o[k] === null) ? "" : String(o[k]))));
+      const s = i ? ss.insertSheet(n) : ss.getSheets()[0].setName(n);
+      fit_(s, v.length);
+      s.getRange(1, 1, v.length, h.length).setNumberFormat("@").setValues(v);
+      if (s.getLastRow() !== v.length) throw new Error("a aba " + n + " ficou incompleta");   // confere antes de dar como pronto
+    });
+    arq.moveTo(pastaBackup_());
+  } catch (e) { try { arq.setTrashed(true); } catch (_) {} throw e; }
+  return nome;
+}
+function backup_() {
+  const nome = fazBackup_("Ser backup");
+  P_().setProperty("BACKUP_ULTIMO", nowStr_()); P_().deleteProperty("BACKUP_ERRO");
+  try {   // só mexe nas cópias que este backup criou (pelo nome)
+    const it = pastaBackup_().getFiles(), l = [];
+    while (it.hasNext()) { const f = it.next(); if (/^Ser backup \d{4}-\d{2}-\d{2} /.test(f.getName())) l.push(f); }
+    l.sort((a, b) => a.getName() < b.getName() ? 1 : -1).slice(BACKUPS_GUARDADOS).forEach(f => f.setTrashed(true));
+  } catch (e) { console.error(e.message); }
+  return nome;
+}
+function backupSemanal_() {
+  const hoje = today_(), ultimo = String(P_().getProperty("BACKUP_ULTIMO") || "").slice(0, 10);
+  if (ultimo && diasEntre_(ultimo, hoje) < 7) return;
+  if (P_().getProperty("BACKUP_TENTOU") === hoje) return;   // deu erro hoje: tenta de novo amanhã
+  P_().setProperty("BACKUP_TENTOU", hoje);
+  try { backup_(); }
+  catch (e) {
+    console.error("Backup: " + e.message); P_().setProperty("BACKUP_ERRO", String(e.message).slice(0, 200));
+    locked_(() => avisa_(ativos_(rows_("Membros")).filter(m => m.funcao === "admin").map(m => m.id), { title: "O backup semanal falhou", body: "O Ser não conseguiu salvar a cópia dos dados no Drive e tenta de novo amanhã. Em Mais, toque em Fazer backup agora.", tag: "backup:" + hoje, url: "./?aba=mais" }, "backup", ""));
+  }
+}
+function backupAgora_(me) {
+  need_(me, ["admin"]);
+  try { return { nome: backup_() }; }
+  catch (e) { fail_("Não foi possível fazer o backup: " + e.message, 502); }
+}
+// Para rodar no editor: faz uma cópia agora
+function fazerBackup() { Logger.log("Backup pronto na pasta Ser - Backups: " + backup_()); }
+// Para rodar no editor, só em emergência: troca TODOS os dados do Ser pelos de um backup.
+// Antes, crie a propriedade do script RESTAURAR com o nome exato do arquivo (ex.: Ser backup 2026-12-27 03h00).
+function restaurarBackup() {
+  const nome = P_().getProperty("RESTAURAR");
+  if (!nome) throw new Error("Crie a propriedade do script RESTAURAR com o nome exato do backup (pasta Ser - Backups).");
+  const it = pastaBackup_().getFilesByName(nome);
+  if (!it.hasNext()) throw new Error("Não achei \"" + nome + "\" na pasta Ser - Backups.");
+  const ss = SpreadsheetApp.openById(it.next().getId()), dados = {};
+  Object.keys(SHEETS).forEach(n => { const s = ss.getSheetByName(n); if (s) dados[n] = linhas_(s); });   // aba que não existia no backup: fica como está
+  if (!dados.Membros || !dados.Membros.length) throw new Error("Este backup não tem membros: nada foi mudado.");
+  const antes = fazBackup_("Ser antes de restaurar");
+  locked_(() => Object.keys(dados).forEach(n => write_(n, dados[n])));
+  P_().deleteProperty("RESTAURAR");
+  Logger.log("Pronto: dados de \"" + nome + "\" restaurados. O que havia antes ficou guardado em \"" + antes + "\".");
+}
+
 // ---------- Contagem de participação no mês (escalas finalizadas) ----------
 function participacao_(me, r) {
   const mes = /^\d{4}-\d{2}$/.test(r.mes || "") ? r.mes : today_().slice(0, 7), see = me.funcao !== "member";
   const pubs = new Set(rows_("Eventos").filter(e => e.publicado === "1" && e.data.slice(0, 7) === mes).map(e => e.data));
   const sc = rows_("Escala").filter(s => pubs.has(s.data)), rec = rows_("Recusas").filter(x => x.data.slice(0, 7) === mes), hoje = today_();
+  const acomp = rows_("Acompanha").filter(x => pubs.has(x.data));
   const pessoas = ativos_(rows_("Membros")).filter(m => see || m.id === me.id).map(m => {
     const meus = sc.filter(s => s.membro === m.id), datas = [...new Set(meus.map(s => s.data))];
     return { id: m.id, nome: m.nome, ministerios: minsDe_(m).filter(Boolean), vezes: datas.length, feitas: datas.filter(d => d < hoje).length,
       funcoes: meus.reduce((o, s) => (o[s.cargo] = (o[s.cargo] || 0) + 1, o), {}), recusas: rec.filter(x => x.membro === m.id).length,
-      confirmadas: meus.filter(s => s.status === "ok").length };
+      confirmadas: meus.filter(s => s.status === "ok").length, treinos: acomp.filter(x => x.membro === m.id).length };
   }).sort((a, b) => b.vezes - a.vezes || a.nome.localeCompare(b.nome));
   return { mes, cultos: pubs.size, pessoas };
 }
@@ -911,6 +1144,8 @@ function limpeza_() {
   filtra("Recusas", x => x.data >= ano);
   filtra("Trocas", x => x.data >= dois);
   filtra("Repertorio", x => x.data >= dois);
+  filtra("Ausencias", x => x.fim >= dois);
+  filtra("Acompanha", x => x.data >= ano);
   filtra("Eventos", e => e.data >= ano);
   filtra("Reunioes", x => String(x.inicio).slice(0, 10) >= ano);
 }
@@ -981,6 +1216,8 @@ function remind_(offset, kind) {
   if (!ev) return;
   const mem = rows_("Membros"), sent = rows_("Enviados"), por = {}, falta = {};
   rows_("Escala").filter(s => s.data === date).forEach(s => { (por[s.membro] = por[s.membro] || []).push(s.cargo); if (s.status !== "ok") falta[s.membro] = true; });
+  const escDia = rows_("Escala");
+  rows_("Acompanha").filter(x => x.data === date).forEach(x => (por[x.membro] = por[x.membro] || []).push(rotuloTreino_(x, escDia, mem)));   // em treinamento também recebe o lembrete
   const link = P_().getProperty("APP_URL");
   Object.keys(por).forEach(id => {
     const m = mem.find(x => x.id === Number(id));
