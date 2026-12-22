@@ -76,7 +76,7 @@ function R() {
   const a = document.getElementById("app");
   a.innerHTML = me ? shell() : login();
   if (me) dicaIOS(a);
-  if (offline) a.insertAdjacentHTML("afterbegin", '<div style="background:#D4AF37;color:#0F172A;padding:6px 12px;font-size:13px;text-align:center">Sem conexão: mostrando os últimos dados salvos.</div>');
+  if (offline) a.insertAdjacentHTML("afterbegin", '<div style="background:#6FE3C4;color:#06302F;padding:6px 12px;font-size:13px;text-align:center">Sem conexão: mostrando os últimos dados salvos.</div>');
   numeroIcone();
 }
 // Número de avisos no ícone do app (iPhone instalado e Android/Chrome)
@@ -116,7 +116,7 @@ const instalado = () => navigator.standalone === true || (window.matchMedia && m
 function dicaIOS(a) {
   let visto = false; try { visto = !!localStorage.getItem("ser_dica"); } catch (e) {}
   if (!isIOS || instalado() || visto) return;
-  a.insertAdjacentHTML("afterbegin", '<div id="dica" style="background:#D4AF37;color:#0F172A;padding:10px 14px;font-size:14px;display:flex;gap:10px;align-items:center"><span style="flex:1">Para usar o Ser como app no iPhone: abra no <b>Safari</b>, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span><button onclick="fechaDica()" style="min-height:36px;padding:6px 12px;border:0;border-radius:8px;background:#0F172A;color:#fff;font-weight:600">OK</button></div>');
+  a.insertAdjacentHTML("afterbegin", '<div id="dica" style="background:#6FE3C4;color:#06302F;padding:10px 14px;font-size:14px;display:flex;gap:10px;align-items:center"><span style="flex:1">Para usar o Ser como app no iPhone: abra no <b>Safari</b>, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span><button onclick="fechaDica()" style="min-height:36px;padding:6px 12px;border:0;border-radius:8px;background:#06302F;color:#fff;font-weight:600">OK</button></div>');
 }
 function fechaDica() { try { localStorage.setItem("ser_dica", "1"); } catch (e) {} const d = document.getElementById("dica"); if (d) d.remove(); }
 const falha = async e => {
@@ -138,7 +138,7 @@ function trava(b, t) { if (b) { b.disabled = true; b.textContent = t; b.style.op
 // Cadastro: os campos digitados são mantidos quando aparece um erro
 function regView() {
   const d = regDraft, hoje = hojeL();
-  return `<div class="lg"><header class="hero"><img src="logo.jpg" alt="Ser" width="230" height="230"><p>Primeiro acesso</p></header><main><h2>Criar cadastro</h2><p class="muted">WhatsApp: ${esc(reg)}</p>
+  return `<div class="lg"><header class="hero"><img src="logo-ser.png" alt="Ser" width="170" height="170"><p>Primeiro acesso</p></header><main><h2>Criar cadastro</h2><p class="muted">WhatsApp: ${esc(reg)}</p>
 <label for="rn">Seu nome</label><input id="rn" autocomplete="name" placeholder="Nome e sobrenome" value="${esc(d.n || "")}">
 <label for="rb">Data de nascimento</label><input id="rb" type="date" min="1900-01-01" max="${hoje}" autocomplete="bday" value="${esc(d.b || "")}">
 <label for="re">E-mail</label><input id="re" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="${esc(d.e || "")}">
@@ -151,14 +151,14 @@ ${err ? `<p style="color:var(--er)">${err}</p>` : ""}
 }
 function login() {
   if (reg) return regView();
-  if (codeFor) return `<div class="lg"><header class="hero"><img src="logo.jpg" alt="Ser" width="230" height="230"><p>“Aquele que quer ser o maior, seja o que serve.”</p></header>
+  if (codeFor) return `<div class="lg"><header class="hero"><img src="logo-ser.png" alt="Ser" width="170" height="170"><p>“Aquele que quer ser o maior, seja o que serve.”</p></header>
 <main><h2>Código de acesso</h2><p class="muted">Enviamos um código de 6 dígitos para o e-mail ${esc(codeMail)}. Pode levar alguns minutos. Se não encontrar, olhe a caixa de spam.</p>
 <label for="cd">Código</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
 ${err ? `<p style="color:var(--er);margin:0 0 10px">${err}</p>` : ""}
 <button class="btn block" onclick="doCode(this)">Entrar</button>
 <button class="btn ghost block" style="margin-top:8px" onclick="reenviar(this)">Reenviar código</button>
 <button class="btn ghost block" style="margin-top:8px" onclick="codeFor='';err='';R()">Voltar</button></main></div>`;
-  return `<div class="lg"><header class="hero"><img src="logo.jpg" alt="Ser" width="230" height="230"><p>“Aquele que quer ser o maior, seja o que serve.”</p></header>
+  return `<div class="lg"><header class="hero"><img src="logo-ser.png" alt="Ser" width="170" height="170"><p>“Aquele que quer ser o maior, seja o que serve.”</p></header>
 <main><h2>Entrar</h2><p class="muted">Informe seu WhatsApp. O código de acesso será enviado para o e-mail do seu cadastro. No primeiro acesso, você cria o cadastro na próxima tela.</p>
 <label for="ph">WhatsApp (com DDD)</label><input id="ph" type="tel" inputmode="tel" placeholder="11 99999-0001" autocomplete="tel" value="${esc(phDraft)}">
 ${err ? `<p style="color:var(--er);margin:0 0 10px">${err}</p>` : ""}
@@ -446,7 +446,7 @@ async function addSg() {
 const toB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 async function addF(el) {
   const aviso = document.createElement("div");
-  aviso.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9;background:#D4AF37;color:#0F172A;padding:8px;text-align:center;font-size:14px";
+  aviso.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9;background:#6FE3C4;color:#06302F;padding:8px;text-align:center;font-size:14px";
   aviso.textContent = "Enviando arquivos... aguarde.";
   document.body.appendChild(aviso);
   for (const f of [...el.files]) {
@@ -629,7 +629,7 @@ document.addEventListener("visibilitychange", () => {
   else {
     let cached = null; try { cached = JSON.parse(localStorage.getItem("ser_cache") || "null"); } catch (_) {}
     if (cached && cached.me) { S = cached.S; me = cached.me; R(); }   // abre na hora com os últimos dados
-    else document.getElementById("app").innerHTML = '<div class="lg"><header class="hero"><img src="logo.jpg" alt="Ser" width="230" height="230"></header><main><p class="muted" style="text-align:center">Carregando...</p></main></div>';
+    else document.getElementById("app").innerHTML = '<div class="lg"><header class="hero"><img src="logo-ser.png" alt="Ser" width="170" height="170"></header><main><p class="muted" style="text-align:center">Carregando...</p></main></div>';
     try { await carregar(); }
     catch (e) {
       if (e.status === 401) { token = null; me = null; try { localStorage.removeItem(TK); localStorage.removeItem("ser_cache"); } catch (_) {} }
