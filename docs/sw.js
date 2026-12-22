@@ -1,7 +1,7 @@
 // Guarda a casca do app para abrir sem internet e mostra as notificações no celular.
 // Chamadas ao servidor nunca passam pelo cache.
-const V = "ser-v20";
-const SHELL = ["./", "index.html", "api.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-badge.png", "logo.jpg", "emblema.jpg"];
+const V = "ser-v21";
+const SHELL = ["./", "index.html", "api.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-badge.png", "logo-ser.png", "logo.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
