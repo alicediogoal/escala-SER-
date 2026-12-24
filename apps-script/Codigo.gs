@@ -88,6 +88,7 @@ function route_(r) {
     case "suggestion.add": return locked_(() => suggestionAdd_(me, r));
     case "file.upload": return fileUpload_(me, r);
     case "file.get": return fileGet_(me, r);
+    case "file.avisar": return locked_(() => ({ avisados: arqAvisa_([me.id]) }));
     case "file.holyrics": return locked_(() => fileHolyrics_(me, r));
     case "file.del": return locked_(() => fileDel_(me, r));
     case "avisos.lidos": return locked_(() => avisosLidos_(me, r));
@@ -470,7 +471,7 @@ function notifs_(me, mem, eventos, scale, av) {
 }
 
 // ---------- Avisos automáticos por e-mail + registro de quem foi avisado ----------
-function avisosAuto() { locked_(() => { limpeza_(); avisosAuto_(false); lembretePendentes_(); }); backupSemanal_(); }   // gatilho de hora em hora (avisos só das 7h às 21h)
+function avisosAuto() { locked_(() => { limpeza_(); avisosAuto_(false); lembretePendentes_(); }); arquivosAuto_(); backupSemanal_(); }   // gatilho de hora em hora (avisos só das 7h às 21h)
 function emailAviso_(m, n) {
   const link = P_().getProperty("APP_URL"), nome = m.nome.split(" ")[0];
   const assunto = n.type === "escala" ? "Ser: você está na escala (" + fmtBr_(n.date) + ")"
@@ -595,6 +596,7 @@ function state_(me) {
     token: me._exp && me._exp - Date.now() < 15 * 864e5 ? token_(me.id) : undefined,   // renova o login sozinho
     convite: adm ? (P_().getProperty("CONVITE") || "") : undefined,
     canHol: canHol_(me),
+    holAuto: true,   // ser-v22: todo arquivo enviado vai sozinho para a pasta do Holyrics
     push: { key: vapid_().pub, aparelhos: rows_("Aparelhos").filter(s => s.membro === me.id).length },
     notifs: notifs_(me, todos, evAll, scale, av),
     members: mem.map(see ? full : basic),
@@ -1157,12 +1159,67 @@ function fileUpload_(me, r) {
   const bytes = Utilities.base64Decode(r.data);
   if (bytes.length > 10 * 1024 * 1024) fail_("Arquivo maior que 10 MB", 413);
   const f = DriveApp.getFolderById(P_().getProperty("DIR_ARQ")).createFile(Utilities.newBlob(bytes, r.mime || "application/octet-stream", name));
-  const id = locked_(() => {
-    const nid = rows_("Arquivos").reduce((a, x) => Math.max(a, x.id), 0) + 1;
-    add_("Arquivos", { id: nid, nome: name, tipo, kb: Math.round(bytes.length / 1024), membro: me.id, data: today_(), drive: f.getId(), holyrics: "" });
-    return nid;
+  return locked_(() => {
+    limpaMemo_();
+    const row = { id: rows_("Arquivos").reduce((a, x) => Math.max(a, x.id), 0) + 1, nome: name, tipo, kb: Math.round(bytes.length / 1024), membro: me.id, data: today_(), drive: f.getId(), holyrics: "fila" };
+    try { copiaHol_(row); } catch (e) { console.error("Holyrics (" + row.id + "): " + e.message); }   // o arquivo não se perde: fica na fila e o gatilho tenta de novo
+    add_("Arquivos", row);
+    P_().setProperty("ARQ_AVISAR", JSON.stringify(arqPend_().concat([{ id: row.id, m: me.id, t: Date.now() }])));
+    return { id: row.id, holyrics: row.holyrics };
   });
-  return { id };
+}
+// Copia para a pasta do Holyrics (sincronizada no computador do culto) e marca a linha; quem chama grava
+function copiaHol_(row) {
+  const root = DriveApp.getFolderById(P_().getProperty("DIR_HOL")), it = root.getFoldersByName(row.tipo);
+  const dest = it.hasNext() ? it.next() : root.createFolder(row.tipo);
+  row.holid = DriveApp.getFileById(row.drive).makeCopy(row.id + "-" + row.nome, dest).getId();   // número na frente: nomes iguais não se misturam
+  row.holyrics = "ok";
+}
+// Gatilho de hora em hora: tenta de novo o que ficou na fila do Holyrics e avisa a Projeção se o app fechou antes de avisar.
+// Arquivos antigos (sem "fila") não entram: só pelo botão Enviar ao Holyrics.
+function arquivosAuto_() {
+  try {
+    limpaMemo_();
+    rows_("Arquivos").filter(x => x.holyrics === "fila").slice(0, 20).forEach(f => locked_(() => {   // uma trava por arquivo: não segura o app
+      limpaMemo_();
+      const all = rows_("Arquivos"), x = all.find(y => y.id === f.id && y.holyrics === "fila");
+      if (!x) return;   // já foi pelo botão ou foi apagado
+      try { copiaHol_(x); } catch (e) { return console.error("Holyrics (" + x.id + "): " + e.message); }
+      write_("Arquivos", all);
+    }));
+    const hh = Number(Utilities.formatDate(new Date(), TZ, "H"));
+    if (hh < 7 || hh >= 21) return;
+    locked_(() => arqAvisa_([...new Set(arqPend_().filter(p => Date.now() - p.t > 10 * 60000).map(p => p.m))]));   // 10 min: não corta um envio em andamento
+  } catch (e) { console.error("Arquivos: " + e.message); }
+}
+// Lê os dados de novo: outra pessoa pode ter enviado ou apagado um arquivo enquanto esta chamada esperava a trava
+function limpaMemo_() { Object.keys(MEMO_).forEach(k => delete MEMO_[k]); }
+// Arquivos enviados que ainda não viraram aviso: [{ id, m: quem enviou, t: quando }]
+function arqPend_() { try { return JSON.parse(P_().getProperty("ARQ_AVISAR") || "[]"); } catch (e) { return []; } }
+// Um aviso só por envio (vários arquivos juntos) para quem está na Projeção do próximo culto com escala finalizada (até 7 dias)
+function arqAvisa_(quem) {
+  const pend = arqPend_(), meus = pend.filter(p => quem.includes(p.m));
+  if (!meus.length) return 0;
+  limpaMemo_();
+  P_().setProperty("ARQ_AVISAR", JSON.stringify(pend.filter(p => !quem.includes(p.m))));   // tira antes de avisar: nunca avisa duas vezes
+  const hoje = today_(), fim = today_(7), arqs = rows_("Arquivos"), mem = rows_("Membros");
+  const esc = rows_("Escala").filter(s => s.cargo === "Projeção" && s.status !== "pendente");
+  const ev = rows_("Eventos").filter(e => e.publicado === "1" && e.data >= hoje && e.data <= fim && esc.some(s => s.data === e.data)).sort((a, b) => a.data < b.data ? -1 : 1)[0];
+  if (!ev) return 0;
+  let n = 0;
+  quem.forEach(q => {
+    const l = arqs.filter(x => meus.some(p => p.m === q && p.id === x.id)), ids = [...new Set(esc.filter(s => s.data === ev.data && s.membro !== q).map(s => s.membro))];
+    if (!l.length || !ids.length) return;
+    const nome = ((mem.find(m => m.id === q) || {}).nome || "Alguém").split(" ")[0], um = l.length === 1;
+    const tipos = [["Imagens", "imagem", "imagens"], ["Vídeos", "vídeo", "vídeos"], ["Áudios", "áudio", "áudios"]]
+      .map(t => [l.filter(x => x.tipo === t[0]).length, t[1], t[2]]).filter(t => t[0]).map(t => t[0] + " " + (t[0] === 1 ? t[1] : t[2]));
+    const oque = tipos.length > 1 ? tipos.slice(0, -1).join(", ") + " e " + tipos[tipos.length - 1] : tipos[0];
+    avisa_(ids, { title: um ? "Arquivo novo para a Projeção" : "Arquivos novos para a Projeção",
+      body: nome + " enviou " + oque + (um ? " (" + l[0].nome.slice(0, 80) + ")" : "") + ". " + (l.every(x => x.holyrics === "ok") ? (um ? "Já está" : "Já estão") + " na pasta do Holyrics." : um ? "Ainda está na fila do Holyrics." : "Parte ainda está na fila do Holyrics.") + " Você está na Projeção de " + fmtBr_(ev.data) + ".",
+      tag: "arq:" + l[l.length - 1].id, url: "./?aba=arquivos" }, "arquivo", ev.data);
+    n += ids.length;
+  });
+  return n;
 }
 function fileGet_(me, r) {
   const row = rows_("Arquivos").find(x => x.id === Number(r.id));
@@ -1177,20 +1234,20 @@ function emProjecao_(me) {
   return rows_("Escala").some(s => s.cargo === "Projeção" && s.membro === me.id && datas.includes(s.data));
 }
 function canHol_(me) { return geral_(me) || me.funcao === "lider_proj" || emProjecao_(me); }
-function fileHolyrics_(me, r) {   // ADM, líder ou quem está na Projeção; copia para a pasta do Holyrics (sincronizada no computador do culto)
+function fileHolyrics_(me, r) {   // envio pelo botão (arquivos antigos ou na fila): ADM, líder ou quem está na Projeção
   if (!canHol_(me)) fail_("O envio ao Holyrics é só para quem está escalado na Projeção, para o líder e para o ADM", 403);
+  limpaMemo_();
   const all = rows_("Arquivos"), row = all.find(x => x.id === Number(r.id));
   if (!row) fail_("Arquivo não encontrado", 404);
   if (row.holyrics === "ok") return true;
-  const root = DriveApp.getFolderById(P_().getProperty("DIR_HOL")), it = root.getFoldersByName(row.tipo);
-  const dest = it.hasNext() ? it.next() : root.createFolder(row.tipo);
-  const copia = DriveApp.getFileById(row.drive).makeCopy(row.id + "-" + row.nome, dest);   // número na frente: nomes iguais não se misturam
-  write_("Arquivos", all.map(x => x.id === row.id ? Object.assign(x, { holyrics: "ok", holid: copia.getId() }) : x));
+  copiaHol_(row);
+  write_("Arquivos", all);
   return true;
 }
 
 // Apagar: ADM e líder apagam qualquer arquivo; cada pessoa apaga os próprios. Vai para a lixeira do Drive (30 dias).
 function fileDel_(me, r) {
+  limpaMemo_();
   const all = rows_("Arquivos"), row = all.find(x => x.id === Number(r.id));
   if (!row) fail_("Arquivo não encontrado", 404);
   if (!["admin", "lider"].includes(me.funcao) && row.membro !== me.id) fail_("Sem permissão", 403);
