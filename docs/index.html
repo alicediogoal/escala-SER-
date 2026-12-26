@@ -425,12 +425,16 @@ function evForm(){return `<details class="sw"><summary><b>Eventos atípicos</b><
 function addEv(){const t=et.value.trim(),d=ed.value;if(!t||!d)return alert("Informe o nome e a data do evento.");if(d<hojeL())return alert("Escolha uma data a partir de hoje.");S.extra=S.extra.filter(e=>e.date!==d);S.extra.push({date:d,title:t});if((document.getElementById("efv")||{}).checked)separaFV(d,true);day=d;save();R()}
 function delEv(d){S.extra=S.extra.filter(e=>e.date!==d);save();R()}
 
+// ser-v25: datas de hoje em diante que ainda têm alguém numa função que saiu da escala (Técnico de Som); o ADM tira de todas com um toque
+const comFora=()=>Object.keys(S.scale).filter(d=>d>=hojeL()&&Object.entries(S.scale[d]).some(([i,id])=>id&&!naEscala(CARGOS[i][0]))).sort();
+function cardFora(){const l=isAdm()?comFora():[];return l.length?`<div class="card" style="border-color:var(--au)"><b>${FORA.join(" e ")} ainda aparece em ${l.length} ${l.length>1?"datas":"data"}</b><p class="muted" style="margin:4px 0 10px">São pessoas escaladas antes de a função sair do app. As outras funções não mudam.</p><button class="btn gold block" onclick="tiraFora(this)">Tirar de todas as escalas</button></div>`:""}
+function tiraFora(){comFora().forEach(d=>Object.keys(S.scale[d]).forEach(i=>{if(!naEscala(CARGOS[i][0]))delete S.scale[d][i]}));save();R()}
 function vEscala(){
   const adm=canEdit(),esc_=canEsc(),sc=S.scale[day]||{},note=S.notes[day]||"";
   let h=`<h2>Escala</h2>`;
   if(liderArea())h+=`<p class="muted" style="margin:-6px 0 10px">Você é ${ROLES[me.role]}: escolhe as pessoas de ${areaTxt()}. Finalizar a escala é com o ADM ou o líder.</p>`;
   if(esc_){const n=openSlots();h+=n?`<div class="card" style="border-color:var(--er)"><b>${n} vagas abertas</b> nas próximas datas, sem ninguém disponível. Veja cada dia abaixo.</div>`:""}
-  if(canSee())h+=painelConf();
+  h+=cardFora();if(canSee())h+=painelConf();
   h+=trocasAbertas();if(canSee())h+=`<button class="btn gold block" style="margin-bottom:12px" onclick="abrirMes()">Escala do mês inteiro</button>`;h+=chips();if(adm)h+=evForm();if(esc_)h+=autoForm();
   if(semCulto(day))return h+`<div class="card muted"><b>Sem culto neste dia.</b> Ninguém precisa marcar disponibilidade.</div>`+(adm?funcForm():"");
   if(!esc_&&me.role!=="pastor"&&!S.pub[day])return h+`<div class="card muted">A escala deste dia ainda não foi finalizada pelo líder.</div>`;
@@ -539,7 +543,7 @@ function vMes(){
   const m=mesDe(day),l=datasMes(m),cultos=l.filter(d=>!semCulto(d)),adm=canEdit(),nm=nomeMes(m);
   const vagas=cultos.reduce((n,d)=>n+vagasDe(d).length,0),por={};
   cultos.forEach(d=>new Set(Object.values(S.scale[d]||{})).forEach(id=>{por[id]=(por[id]||0)+1}));
-  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('escala')">‹ Voltar para o dia</button><h2>Escala do mês</h2>`+mesBar(m,"setMesV",false);
+  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('escala')">‹ Voltar para o dia</button><h2>Escala do mês</h2>`+mesBar(m,"setMesV",false)+cardFora();
   if(canEsc())h+=`<div class="sw"><b>Montar ${nm}</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias ${liderArea()?"de "+areaTxt():"de todos os cultos"} de uma vez, dividindo as vezes entre a equipe. O que você já escolheu não muda e nada é finalizado sozinho.</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora o convite para confirmar.</label></div><button class="btn gold block" onclick="autoMes(this)">Montar o mês</button></div>`;
   h+=`<p style="margin:0 0 10px"><b>${cultos.length}</b> ${cultos.length===1?"culto":"cultos"} · <b>${cultos.filter(d=>S.pub[d]).length}</b> finalizados · ${vagas?`<b style="color:var(--er)">${vagas} ${vagas>1?"vagas abertas":"vaga aberta"}</b>`:"nenhuma vaga aberta"}</p>`;
   h+=l.map((d,k)=>{
