@@ -52,11 +52,13 @@ async function carregar() {
     const sc = {};
     Object.entries(e.scale || {}).forEach(([c, id]) => { const i = cargoIdx(c); if (i >= 0) sc[i] = id; });
     if (Object.keys(sc).length) S.scale[e.date] = sc;
+    if (s.fv && !e.funcoes && FVS.some(c => (e.scale || {})[c])) S.funcs[e.date] = CARGOS.map(c => c[0]).filter(c => naEscala(c) && c !== FV).join(",");   // data antiga, já com alguém na foto ou no vídeo: continua com as duas vagas
     const st = {};
     Object.entries(e.status || {}).forEach(([c, v]) => { const i = cargoIdx(c); if (i >= 0) st[i] = v; });
     if (Object.keys(st).length) S.status[e.date] = st;
   });
   S.recusas = s.recusas || []; S.trocas = s.trocas || []; S.checklist = s.checklist || {};
+  S.fv = !!s.fv;   // servidor já atualizado para a ser-v24
   S.v20 = !!s.ausencias;   // servidor já atualizado para a ser-v20
   S.ausencias = s.ausencias || []; S.treinos = s.treinos || []; S.acompanha = s.acompanha || []; S.backup = s.backup || null;
   S.rep = {}; (s.reps || []).forEach(x => { S.rep[x.date] = x; });
@@ -264,6 +266,7 @@ async function addEv() {
   if (!t || !d) return alert("Informe o nome e a data do evento.");
   if (d < hojeL()) return alert("Escolha uma data a partir de hoje.");
   S.extra = S.extra.filter(e => e.date !== d).concat([{ date: d, title: t }]);
+  if ((document.getElementById("efv") || {}).checked) separaFV(d, true);
   try { await putEv(d); day = d; await carregar(); R(); } catch (e) { alert(e.message); }
 }
 // Escala automática: preenche as funções vazias (rascunho)

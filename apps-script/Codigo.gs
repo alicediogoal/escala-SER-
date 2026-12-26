@@ -24,13 +24,17 @@ const SHEETS = {
   Treinos: ["membro", "cargo"],   // ser-v20: quem está aprendendo qual função (não entra como titular nela)
   Acompanha: ["data", "cargo", "membro"],   // ser-v20: quem acompanha o titular em cada dia (em treinamento, não ocupa a vaga)
 };
-const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum" };
+const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum", "Foto e Vídeo": "follow" };
 // ser-v23: funções que saíram das opções de escala. Quem já estava escalado continua; para voltar, tire da lista (aqui e no index.html)
 const FORA = ["Técnico de Som"], naEscala_ = c => !FORA.includes(c);
+// ser-v24: no dia comum, uma pessoa só faz "Foto e Vídeo". No dia marcado, são duas vagas: Fotografia e Vídeo.
+// Fica em Eventos.funcoes: a lista com Fotografia ou Vídeo = separados; vazio = todas as funções, com foto e vídeo juntos.
+const FV_JUNTO = true;   // false = volta a ter sempre as duas vagas separadas
+const FV = "Foto e Vídeo", FVS = ["Fotografia", "Vídeo"], ehFV_ = c => c === FV || FVS.includes(c);
 const MINS = ["follow", "som", "ilum"];
 const minOn_ = k => Object.keys(CARGOS).some(c => CARGOS[c] === k && naEscala_(c));   // ministério sem função na escala some do cadastro e das reuniões (quem é dele continua guardado)
 // Líder de área (ser-v19): escala, aprova trocas e escreve o checklist só das funções da área dele.
-const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
+const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo", "Foto e Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
 const ROLES = ["admin", "pastor", "lider", "member", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM
 const NOVAS = ["Ausencias", "Treinos", "Acompanha"];   // tabelas da ser-v20 (no Supabase: rode o ser-v20.sql)
 const NUM = ["id", "membro", "kb", "de", "para"];
@@ -140,16 +144,19 @@ const geral_ = m => ["admin", "lider"].includes(m.funcao);                      
 const areaDe_ = m => geral_(m) ? Object.keys(CARGOS) : (AREAS[m.funcao] || []);  // funções que a pessoa pode escalar
 const podeCargo_ = (m, c) => areaDe_(m).includes(c);
 function needEscala_(me) { if (!areaDe_(me).length) fail_("Sem permissão", 403); }
-// Funções que a data precisa: [] = sem culto; vazio na planilha = todas
-function cargosDo_(ev) {
+// Funções que a data precisa: [] = sem culto; vazio na planilha = todas (com foto e vídeo juntos).
+// sc = escala: data antiga que já tinha alguém em Fotografia ou Vídeo continua com as duas vagas.
+function cargosDo_(ev, sc) {
   const f = String((ev && ev.funcoes) || "");
   if (f === "nenhum") return [];
   const l = f.split(",").filter(c => CARGOS[c]);
-  return (l.length ? l : Object.keys(CARGOS)).filter(naEscala_);
+  if (l.length) return l.filter(naEscala_);
+  const separado = !FV_JUNTO || (sc || []).some(s => s.data === ev.data && FVS.includes(s.cargo));
+  return Object.keys(CARGOS).filter(c => naEscala_(c) && (!ehFV_(c) || (c === FV) !== separado));
 }
 // Período de ausência e treinamento (ser-v20)
 const ausente_ = (id, d, aus) => (aus || rows_("Ausencias")).some(a => a.membro === id && a.inicio <= d && d <= a.fim);
-const emTreino_ = (id, c, tre) => (tre || rows_("Treinos")).some(t => t.membro === id && t.cargo === c);
+const emTreino_ = (id, c, tre) => (tre || rows_("Treinos")).some(t => t.membro === id && (t.cargo === c || (c === FV && FVS.includes(t.cargo))));   // quem ainda aprende foto ou vídeo não faz os dois sozinho
 const diasEntre_ = (a, b) => Math.round(Math.abs(Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 
 // Cache só durante uma chamada (acelera: abre a planilha uma vez e lê cada aba uma vez)
@@ -413,7 +420,7 @@ function notifs_(me, mem, eventos, scale, av) {
   });
   // 2) funções sem ninguém disponível nas 2 próximas datas (líderes veem todas; membros, as do seu ministério)
   proximasDatas_(2, eventos).forEach(d => {
-    const abertas = cargosDo_(eventos.find(e => e.data === d)).filter(c => {
+    const abertas = cargosDo_(eventos.find(e => e.data === d) || { data: d }, scale).filter(c => {
       if (scale.some(x => x.data === d && x.cargo === c)) return false;
       return !mem.some(m => minsDe_(m).includes(CARGOS[c]) && !emTreino_(m.id, c, treinos) && av.some(a => a.membro === m.id && a.data === d));
     }).filter(c => seeVagas || meus.includes(CARGOS[c]) || podeCargo_(me, c));
@@ -599,6 +606,7 @@ function state_(me) {
     token: me._exp && me._exp - Date.now() < 15 * 864e5 ? token_(me.id) : undefined,   // renova o login sozinho
     convite: adm ? (P_().getProperty("CONVITE") || "") : undefined,
     canHol: canHol_(me),
+    fv: FV_JUNTO,   // ser-v24: foto e vídeo juntos no dia comum
     holAuto: true,   // ser-v22: todo arquivo enviado vai sozinho para a pasta do Holyrics
     push: { key: vapid_().pub, aparelhos: rows_("Aparelhos").filter(s => s.membro === me.id).length },
     notifs: notifs_(me, todos, evAll, scale, av),
@@ -645,6 +653,10 @@ function eventPut_(me, r) {
     const e = evAntes || { titulo: "", publicado: "", obs: "", funcoes: "" };
     r = Object.assign({}, r, { title: e.titulo, published: e.publicado === "1", note: e.obs, funcoes: e.funcoes });
   }
+  const fs = String(r.funcoes || ""), funcoes = fs === "nenhum" ? "nenhum" : fs.split(",").filter(c => CARGOS[c]).join(",");
+  // alguém juntou ou separou foto e vídeo enquanto esta tela estava aberta: não grava por cima
+  if (FV_JUNTO && funcoes && Object.keys(r.scale || {}).some(c => ehFV_(c) && r.scale[c] && podeCargo_(me, c) && !cargosDo_({ funcoes }).includes(c)))
+    fail_("As funções deste dia mudaram. Confira a escala e tente de novo.", 409);
   const mem = rows_("Membros"), todas = rows_("Escala"), antes = todas.filter(s => s.data === d), sc = todas.filter(s => s.data !== d);
   if (area) antes.filter(s => !podeCargo_(me, s.cargo)).forEach(s => sc.push(s));   // as outras áreas não mudam
   const av = rows_("Disponibilidade"), agora = nowStr_(), aus = rows_("Ausencias"), tre = rows_("Treinos");
@@ -653,7 +665,8 @@ function eventPut_(me, r) {
     if (!CARGOS[c] || !r.scale[c] || !podeCargo_(me, c)) return;
     const m = mem.find(x => x.id === Number(r.scale[c]));
     if (!m || m.funcao === "inativo" || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
-    const velho = antes.find(s => s.cargo === c && s.membro === m.id);
+    const igual = antes.find(s => s.cargo === c && s.membro === m.id), outro = !igual && ehFV_(c) && antes.find(s => ehFV_(s.cargo) && s.membro === m.id);
+    const velho = igual || (outro ? Object.assign({}, outro, { cargo: c }) : null);   // separou ou juntou foto e vídeo: a pessoa continua, com a mesma confirmação
     if (!velho && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
     if (!velho && ausente_(m.id, d, aus)) fail_(m.nome + " marcou ausência neste período. Escolha outra pessoa.", 400);
     if (!velho && emTreino_(m.id, c, tre)) fail_(m.nome + " está em treinamento em " + c + ": entra só como acompanhante.", 400);
@@ -665,12 +678,13 @@ function eventPut_(me, r) {
       if (!ja) convites++;
     }
   });
-  const fs = String(r.funcoes || ""), funcoes = fs === "nenhum" ? "nenhum" : fs.split(",").filter(c => CARGOS[c]).join(",");
   const evs = rows_("Eventos").filter(e => e.data !== d);
   evs.push({ data: d, titulo: String(r.title || ""), publicado: r.published ? "1" : "", obs: String(r.note || ""), funcoes });
   write_("Eventos", evs);
   write_("Escala", sc);
-  limpaAcomp_(d, sc, cargosDo_({ funcoes }).concat(FORA.filter(c => sc.some(s => s.data === d && s.cargo === c))));
+  const usa = cargosDo_({ data: d, funcoes }, sc);
+  mudaFV_(d, sc, usa, tre);
+  limpaAcomp_(d, sc, usa.concat(FORA.filter(c => sc.some(s => s.data === d && s.cargo === c))));
   if (convites) avisosAuto_(true, null, n => n.type === "convite" && n.date === d);   // convite sai na hora
   if (r.published && area) avisosAuto_(true, d);   // líder de área mudou escala já finalizada: quem entrou recebe na hora
   if (r.published && !area) {   // escala finalizada depois do horário padrão: avisa na hora
@@ -681,6 +695,20 @@ function eventPut_(me, r) {
     avisosAuto_(true, null, n => n.type === "repertorio" && n.date === d);   // repertório já salvo: a Projeção recebe junto
   }
   return true;
+}
+// Foto e vídeo separados ou juntos de novo: pedidos de troca e acompanhantes do dia vão para a função nova
+function mudaFV_(d, sc, usa, tre) {
+  const tr = rows_("Trocas"), ac = rows_("Acompanha"); let mt = false, ma = false;
+  tr.filter(t => t.data === d && ehFV_(t.cargo) && (t.status === "aberta" || t.status === "aguardando")).forEach(t => {
+    const l = sc.filter(s => s.data === d && s.membro === t.de && ehFV_(s.cargo));
+    if (l.length && !l.some(s => s.cargo === t.cargo)) { t.cargo = l[0].cargo; mt = true; }
+  });
+  ac.filter(x => x.data === d && ehFV_(x.cargo) && !usa.includes(x.cargo)).forEach(x => {
+    const c = usa.find(u => ehFV_(u) && emTreino_(x.membro, u, tre) && !ac.some(y => y.data === d && y.cargo === u));
+    if (c) { x.cargo = c; ma = true; }
+  });
+  if (mt) write_("Trocas", tr);
+  if (ma) write_("Acompanha", ac);
 }
 function eventDel_(me, r) {
   need_(me, ["admin", "lider"]);
@@ -777,7 +805,7 @@ function escalaAuto_(me, r) {
   const aus = rows_("Ausencias"), tre = rows_("Treinos"), acomp = rows_("Acompanha"), novosAc = [];
   const hist = {};
   const h_of = id => hist[id] || (hist[id] = { n: 0, datas: [], cargos: {} });
-  const conta = (id, d, c) => { const h = h_of(id); h.n++; h.datas.push(d); h.cargos[c] = (h.cargos[c] || 0) + 1; };
+  const conta = (id, d, c) => { const h = h_of(id); h.n++; h.datas.push(d); [c].concat(c === FV ? FVS : FVS.includes(c) ? [FV] : []).forEach(k => { h.cargos[k] = (h.cargos[k] || 0) + 1; }); };
   // histórico: escalas finalizadas dos últimos 6 meses + o que já está montado daqui para frente
   sc.filter(s => s.data >= desde && (pubs.has(s.data) || s.data >= hoje)).forEach(s => conta(s.membro, s.data, s.cargo));
   const ultima = (id, d) => h_of(id).datas.filter(x => x < d).sort().pop() || "";
@@ -788,7 +816,7 @@ function escalaAuto_(me, r) {
   datas.forEach(d => {
     let ev = evs.find(e => e.data === d);
     if (ev && ev.publicado === "1") return;   // escala finalizada não é mexida
-    const precisa = cargosDo_(ev);
+    const precisa = cargosDo_(ev || { data: d }, sc);
     if (!precisa.length) return;               // sem culto
     const usados = new Set(sc.concat(novos, acomp).filter(s => s.data === d).map(s => s.membro));
     const livres = precisa.filter(c => podeCargo_(me, c) && !sc.concat(novos).some(s => s.data === d && s.cargo === c));
@@ -928,7 +956,7 @@ function trocaCancelar_(me, r) {
 
 // ---------- Checklist por função (ADM, líder e líder da área escrevem; quem serve marca no próprio celular) ----------
 function checklistSet_(me, r) {
-  if (!CARGOS[r.cargo]) fail_("Função inválida", 400);
+  if (!CARGOS[r.cargo] || r.cargo === FV) fail_("Função inválida", 400);   // quem faz Foto e Vídeo vê as listas das duas
   if (!podeCargo_(me, r.cargo)) fail_("Sem permissão", 403);   // líder de área: só o das funções dele
   const itens = (r.itens || []).map(x => String(x).trim().slice(0, 150)).filter(Boolean).slice(0, 30);
   const all = rows_("Checklist").filter(c => c.cargo !== r.cargo);
@@ -997,14 +1025,15 @@ function limpaAcomp_(d, scale, cargos) {
 }
 function treinoSet_(me, r) {   // liga ou desliga "em treinamento" de uma pessoa em uma função
   const c = r.cargo, id = Number(r.id), m = ativos_(rows_("Membros")).find(x => x.id === id);
-  if (!CARGOS[c]) fail_("Função inválida", 400);
+  if (!CARGOS[c] || c === FV) fail_("Função inválida", 400);   // o treinamento é em Fotografia ou em Vídeo
   if (r.on && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
   if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
   if (!m || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não é do ministério desta função", 400);
   const outros = rows_("Treinos").filter(t => !(t.membro === id && t.cargo === c));
   write_("Treinos", r.on ? outros.concat([{ membro: id, cargo: c }]) : outros);
+  const fimFV = FVS.includes(c) && !emTreino_(id, FV, outros);
   if (!r.on) {   // terminou o treinamento: deixa de ser acompanhante daqui para frente
-    const hoje = today_(), ac = rows_("Acompanha"), fica = ac.filter(x => !(x.membro === id && x.cargo === c && x.data >= hoje));
+    const hoje = today_(), ac = rows_("Acompanha"), fica = ac.filter(x => !(x.membro === id && (x.cargo === c || (fimFV && x.cargo === FV)) && x.data >= hoje));
     if (fica.length < ac.length) write_("Acompanha", fica);
   }
   return true;

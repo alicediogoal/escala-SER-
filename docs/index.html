@@ -102,7 +102,13 @@ input[type=checkbox]{accent-color:#0E7C74}
 <body>
 <div id="app"></div>
 <script>
-const CARGOS=[["Projeção","follow"],["Fotografia","follow"],["Vídeo","follow"],["Story","follow"],["Técnico de Som","som"],["Técnico de Iluminação","ilum"]];
+const CARGOS=[["Projeção","follow"],["Fotografia","follow"],["Vídeo","follow"],["Story","follow"],["Técnico de Som","som"],["Técnico de Iluminação","ilum"],["Foto e Vídeo","follow"]];
+// ser-v24: no dia comum uma pessoa faz "Foto e Vídeo"; no dia marcado são duas vagas, Fotografia e Vídeo (S.fv = o servidor já tem a novidade)
+const FV="Foto e Vídeo",FVS=["Fotografia","Vídeo"],ORD=[0,6,1,2,3,4,5];   // ORD = ordem na tela
+const baseFV=cs=>[...new Set(cs.flatMap(c=>c===FV?FVS:[c]))];   // checklist: quem faz os dois vê as duas listas
+const listaF=d=>{const f=(S.funcs||{})[d]||"";return CARGOS.map(([c])=>c).filter(c=>f.split(",").includes(c))};
+const separado=d=>!S.fv||listaF(d).some(c=>FVS.includes(c));
+const doDia=d=>ORD.filter(i=>{const c=CARGOS[i][0];return naEscala(c)&&(c===FV?!separado(d):!FVS.includes(c)||separado(d))});   // funções possíveis no dia
 // ser-v23: funções que saíram das opções de escala. Quem já estava escalado continua aparecendo; para voltar, tire da lista (aqui e no Codigo.gs)
 const FORA=["Técnico de Som"],naEscala=c=>!FORA.includes(c);
 const MIN={follow:"Follow",som:"Sonoplastia",ilum:"Iluminação"};
@@ -130,12 +136,13 @@ const fmtTxt=k=>{const t=evTitle(k);return new Date(k+"T12:00:00").toLocaleDateS
 const fmt=k=>esc(fmtTxt(k));
 // funções que cada data precisa: S.funcs[d] = "" (todas) | "nenhum" (sem culto) | "Projeção,Story,..."
 const semCulto=d=>(S.funcs||{})[d]==="nenhum";
-const precisa=d=>{const f=(S.funcs||{})[d]||"";if(f==="nenhum")return[];const l=f.split(",");const ha=CARGOS.some(([c])=>l.includes(c));return CARGOS.map((c,i)=>i).filter(i=>naEscala(CARGOS[i][0])?!ha||l.includes(CARGOS[i][0]):(S.scale[d]||{})[i])};
+const precisa=d=>{const f=(S.funcs||{})[d]||"";if(f==="nenhum")return[];const l=listaF(d),at=doDia(d);return ORD.filter(i=>naEscala(CARGOS[i][0])?at.includes(i)&&(!l.length||l.includes(CARGOS[i][0])):(S.scale[d]||{})[i])};
 const wa=(p,t)=>"https://wa.me/"+(p?"55"+p:"")+"?text="+encodeURIComponent(t);
 const ROLES={admin:"ADM",pastor:"Pastor",lider:"Líder",lider_story:"Líder de Story",lider_fv:"Líder de Foto e Vídeo",lider_proj:"Líder de Projeção",lider_som:"Líder de Som",lider_ilum:"Líder de Iluminação",member:"Membro",inativo:"Desativado"};
 // líder de área (ser-v19): escala, aprova trocas e escreve o checklist só destas funções
-const AREAS={lider_story:["Story"],lider_fv:["Fotografia","Vídeo"],lider_proj:["Projeção"],lider_som:["Técnico de Som"],lider_ilum:["Técnico de Iluminação"]};
+const AREAS={lider_story:["Story"],lider_fv:["Fotografia","Vídeo","Foto e Vídeo"],lider_proj:["Projeção"],lider_som:["Técnico de Som"],lider_ilum:["Técnico de Iluminação"]};
 let reg="";
+const areaTxt=()=>baseFV(AREAS[me.role]).join(" e ");
 const isAdm=()=>me&&me.role==="admin";
 const canEdit=()=>me&&(me.role==="admin"||me.role==="lider");
 const canSee=()=>me&&me.role!=="member";
@@ -146,7 +153,7 @@ const canEsc=()=>canEdit()||liderArea();
 const eligible=(i,d)=>S.members.filter(x=>x.role!=="inativo"&&x.min.includes(CARGOS[i][1])&&!emTreino(x.id,CARGOS[i][0])&&(S.avail[x.id]||[]).includes(d));
 // ser-v20: período de ausência e treinamento (S.v20 = o servidor já tem as novidades)
 const ausente=(id,d)=>(S.ausencias||[]).some(a=>a.membro===id&&a.ini<=d&&d<=a.fim);
-const emTreino=(id,c)=>(S.treinos||[]).some(t=>t.membro===id&&t.cargo===c);
+const emTreino=(id,c)=>(S.treinos||[]).some(t=>t.membro===id&&(t.cargo===c||(c===FV&&FVS.includes(t.cargo))));
 const acompDe=(d,c)=>{const x=(S.acompanha||[]).find(y=>y.date===d&&y.cargo===c);return x?S.members.find(m=>m.id===x.membro)||null:null};
 const meuTreino=d=>(S.acompanha||[]).filter(x=>x.date===d&&x.membro===me.id).map(x=>x.cargo);
 const openSlots=()=>{let n=0;days.forEach(d=>precisa(d).forEach(i=>{if(podeI(i)&&!eligible(i,d).length&&!((S.scale[d]||{})[i]))n++}));return n};
@@ -203,6 +210,7 @@ const ICO={"inicio":'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path
 "Projeção":'<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
 "Fotografia":'<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
 "Vídeo":'<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+"Foto e Vídeo":'<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
 "Story":'<rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/>',
 "Técnico de Som":'<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
 "Técnico de Iluminação":'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>'};
@@ -308,7 +316,7 @@ let ckAberto=false;
 function ckConta(d,cs){const o=ckGet(),l=cs.flatMap(c=>S.checklist[c].map(it=>d+"|"+c+"|"+it)),f=l.filter(k=>o[k]).length;return `${f} de ${l.length} ${l.length===1?"item feito":"itens feitos"}`}
 function checklistCard(){
   const d=days.find(x=>S.pub[x]&&(meusCargos(x).length||meuTreino(x).length));if(!d)return"";
-  const cs=meusCargos(d).concat(meuTreino(d)).filter(c=>((S.checklist||{})[c]||[]).length);if(!cs.length)return"";
+  const cs=baseFV(meusCargos(d).concat(meuTreino(d))).filter(c=>((S.checklist||{})[c]||[]).length);if(!cs.length)return"";
   const o=ckGet();let n=0;const cx=ckConta(d,cs);
   return `<details class="card" id="ckl"${ckAberto?" open":""} ontoggle="ckAberto=this.open"><summary class="ck"><span style="flex:1"><b class="hd" style="font-weight:600">Checklist de ${fmt(d)}</b><br><span class="muted" id="ckn" data-d="${d}">${cx}</span></span>${ico("seta")}</summary>`+cs.map(c=>`<p style="margin:10px 0 4px"><b>${esc(c)}</b></p>`+S.checklist[c].map(it=>{const k=d+"|"+c+"|"+it,id="ck"+(n++);return `<div class="chk"><input type="checkbox" id="${id}" data-k="${esc(k)}" ${o[k]?"checked":""} onchange="ckSet(this)"><label for="${id}">${esc(it)}</label></div>`}).join("")).join("")+`<p class="muted" style="margin:4px 0 0">As marcações ficam só neste celular.</p></details>`;
 }
@@ -320,7 +328,7 @@ function repEditor(){const r=(S.rep||{})[day]||{},quem=r.by?`<p class="muted" st
   return `<details class="sw"${r.text?" open":""}><summary><b>🎵 Repertório do culto</b>${r.text?" · preenchido":""}</summary><p class="muted" style="margin:8px 0">No LouveApp, abra a escala do Louvor deste dia, toque em <b>Compartilhar</b> e copie o texto. Cole aqui embaixo e toque em <b>Salvar e enviar</b>. Quem estiver na <b>Projeção</b> recebe a lista no celular (com a escala finalizada).</p><label for="rept">Músicas</label><textarea id="rept" rows="7" maxlength="3000" placeholder="Ex.:&#10;1. Bondade de Deus (G)&#10;2. Jeová Jireh (A)">${esc(r.text||"")}</textarea><button class="btn block" onclick="salvaRep(this)">Salvar e enviar para a Projeção</button>${quem}</details>`}
 function salvaRep(){const t=(document.getElementById("rept")||{}).value||"";S.rep=S.rep||{};if(t.trim())S.rep[day]={date:day,text:t.trim(),by:me.name};else delete S.rep[day];save();R()}
 function ckEditor(){
-  const cs=CARGOS.filter(([c])=>naEscala(c)&&podeCargo(c));if(!cs.length)return"";
+  const cs=CARGOS.filter(([c])=>c!==FV&&naEscala(c)&&podeCargo(c));if(!cs.length)return"";
   if(!podeCargo(ckCargo))ckCargo=cs[0][0];
   const l=(S.checklist||{})[ckCargo]||[];
   return `<h3>Checklist por função</h3><div class="sw"><p class="muted" style="margin:0 0 8px">Escreva o que cada função precisa fazer antes do culto, um item por linha. Quem estiver escalado vê a lista no Início e marca no próprio celular.</p><label for="ckc">Função</label><select id="ckc" style="width:100%;margin:4px 0 10px" onchange="ckCargo=this.value;R()">${cs.map(([c])=>`<option value="${esc(c)}" ${c===ckCargo?"selected":""}>${esc(c)}${((S.checklist||{})[c]||[]).length?" ("+S.checklist[c].length+")":""}</option>`).join("")}</select><label for="ckt">Itens (um por linha)</label><textarea id="ckt" rows="6" placeholder="Ex.: Ligar o projetor 1 hora antes&#10;Conferir as letras no Holyrics">${esc(l.join("\n"))}</textarea><button class="btn block" onclick="salvaChecklist(this)">Salvar checklist</button></div>`;
@@ -413,19 +421,20 @@ function proxReuniao(){
   const h=hojeL(),m=S.meets.filter(x=>x.date.slice(0,10)>=h&&(canSee()||x.min==="geral"||me.min.includes(x.min))).sort((a,b)=>a.date<b.date?-1:1)[0];if(!m)return"";
   return `<button class="day" onclick="go('reunioes')"><span><b>Reunião: ${esc(m.title)}</b><br><span class="muted">${new Date(m.date).toLocaleString("pt-BR",{dateStyle:"medium",timeStyle:"short"})}</span></span>${ico("seta")}</button>`;
 }
-function evForm(){return `<details class="sw"><summary><b>Eventos atípicos</b></summary><label for="et" style="display:block;margin-top:10px">Nome do evento</label><input id="et" placeholder="Ex.: Conferência de jovens"><label for="ed">Data</label><input id="ed" type="date"><button class="btn block" onclick="addEv()">Adicionar evento</button>${S.extra.length?S.extra.slice().sort((a,b)=>a.date<b.date?-1:1).map(e=>`<div class="row"><span>${esc(e.title)}<br><span class="muted">${new Date(e.date+"T12:00:00").toLocaleDateString("pt-BR",{dateStyle:"medium"})}</span></span><button class="btn sm ghost" onclick="delEv('${e.date}')">Remover</button></div>`).join(""):""}<p class="muted">Domingos, quartas, Natal e Ano Novo já aparecem sempre.</p></details>`}
-function addEv(){const t=et.value.trim(),d=ed.value;if(!t||!d)return alert("Informe o nome e a data do evento.");if(d<hojeL())return alert("Escolha uma data a partir de hoje.");S.extra=S.extra.filter(e=>e.date!==d);S.extra.push({date:d,title:t});day=d;save();R()}
+function evForm(){return `<details class="sw"><summary><b>Eventos atípicos</b></summary><label for="et" style="display:block;margin-top:10px">Nome do evento</label><input id="et" placeholder="Ex.: Conferência de jovens"><label for="ed">Data</label><input id="ed" type="date">${S.fv?`<div class="chk"><input type="checkbox" id="efv"><label for="efv">Foto e vídeo com 2 pessoas</label></div>`:""}<button class="btn block" onclick="addEv()">Adicionar evento</button>${S.extra.length?S.extra.slice().sort((a,b)=>a.date<b.date?-1:1).map(e=>`<div class="row"><span>${esc(e.title)}<br><span class="muted">${new Date(e.date+"T12:00:00").toLocaleDateString("pt-BR",{dateStyle:"medium"})}</span></span><button class="btn sm ghost" onclick="delEv('${e.date}')">Remover</button></div>`).join(""):""}<p class="muted">Domingos, quartas, Natal e Ano Novo já aparecem sempre.</p></details>`}
+function addEv(){const t=et.value.trim(),d=ed.value;if(!t||!d)return alert("Informe o nome e a data do evento.");if(d<hojeL())return alert("Escolha uma data a partir de hoje.");S.extra=S.extra.filter(e=>e.date!==d);S.extra.push({date:d,title:t});if((document.getElementById("efv")||{}).checked)separaFV(d,true);day=d;save();R()}
 function delEv(d){S.extra=S.extra.filter(e=>e.date!==d);save();R()}
 
 function vEscala(){
   const adm=canEdit(),esc_=canEsc(),sc=S.scale[day]||{},note=S.notes[day]||"";
   let h=`<h2>Escala</h2>`;
-  if(liderArea())h+=`<p class="muted" style="margin:-6px 0 10px">Você é ${ROLES[me.role]}: escolhe as pessoas de ${AREAS[me.role].join(" e ")}. Finalizar a escala é com o ADM ou o líder.</p>`;
+  if(liderArea())h+=`<p class="muted" style="margin:-6px 0 10px">Você é ${ROLES[me.role]}: escolhe as pessoas de ${areaTxt()}. Finalizar a escala é com o ADM ou o líder.</p>`;
   if(esc_){const n=openSlots();h+=n?`<div class="card" style="border-color:var(--er)"><b>${n} vagas abertas</b> nas próximas datas, sem ninguém disponível. Veja cada dia abaixo.</div>`:""}
   if(canSee())h+=painelConf();
   h+=trocasAbertas();if(canSee())h+=`<button class="btn gold block" style="margin-bottom:12px" onclick="abrirMes()">Escala do mês inteiro</button>`;h+=chips();if(adm)h+=evForm();if(esc_)h+=autoForm();
   if(semCulto(day))return h+`<div class="card muted"><b>Sem culto neste dia.</b> Ninguém precisa marcar disponibilidade.</div>`+(adm?funcForm():"");
   if(!esc_&&me.role!=="pastor"&&!S.pub[day])return h+`<div class="card muted">A escala deste dia ainda não foi finalizada pelo líder.</div>`;
+  if(adm)h+=fvForm();
   h+=`<div class="card">`+precisa(day).map(i=>{const [c,m]=CARGOS[i];
     const cur=S.members.find(x=>x.id===sc[i]);
     if(!esc_||!podeI(i))return `<div class="row"><span>${c}</span><b>${cur?esc(cur.name):"—"}${cur&&(canSee()||cur.id===me.id)?" "+tagSt(day,i):""}${linhaAcomp(day,c)}</b></div>`;
@@ -453,18 +462,38 @@ function vEscala(){
   }else{if(liderArea()&&!S.pub[day])h+=`<p class="muted">Rascunho: o ADM ou o líder finaliza a escala. Quem você escolheu sem ter marcado disponibilidade já recebe o convite para confirmar.</p>`;if(note)h+=`<div class="card"><b>Observações do líder</b><p style="margin:4px 0 0">${esc(note)}</p></div>`}
   return h;
 }
+// ---- foto e vídeo (ser-v24): uma pessoa para os dois ou uma em cada ----
+function fvForm(){
+  if(!S.fv)return"";
+  const l=precisa(day).map(i=>CARGOS[i][0]),um=l.includes(FV),dois=FVS.every(c=>l.includes(c));
+  return `<div class="sw" id="fvd" role="group" aria-label="Foto e vídeo neste dia"><b>Foto e vídeo neste dia</b><div style="display:flex;gap:8px;margin:8px 0"><button class="chip ${um?"on":""}" style="flex:1" aria-pressed="${um}" onclick="setFV(false)">1 pessoa</button><button class="chip ${dois?"on":""}" style="flex:1" aria-pressed="${dois}" onclick="setFV(true)">2 pessoas</button></div><p class="muted" style="margin:0">${um?"A mesma pessoa faz a foto e o vídeo.":dois?"Uma pessoa na foto e outra no vídeo.":l.some(c=>FVS.includes(c))?"Hoje só está marcada a função "+l.find(c=>FVS.includes(c))+".":"Foto e vídeo estão desmarcados neste dia."}</p></div>`;
+}
+// muda o dia e leva junto quem já estava escolhido; false = o líder desistiu
+function separaFV(d,sep){
+  const iF=cargoI("Fotografia"),iV=cargoI("Vídeo"),iJ=cargoI(FV),sc=S.scale[d]=S.scale[d]||{},st=(S.status=S.status||{})[d]=S.status[d]||{};
+  const nm=id=>(S.members.find(m=>m.id===id)||{}).name||"?",vai=(a,b)=>{if(sc[a]){sc[b]=sc[a];if(st[a])st[b]=st[a];else delete st[b]}delete sc[a];delete st[a]};
+  if(!sep&&sc[iF]&&sc[iV]&&sc[iF]!==sc[iV]&&!confirm(`${nm(sc[iF])} fica com foto e vídeo, e ${nm(sc[iV])} sai da escala deste dia. Continuar?`))return false;
+  const outras=semCulto(d)?doDia(d).map(i=>CARGOS[i][0]):precisa(d).map(i=>CARGOS[i][0]);
+  const l=outras.filter(c=>c!==FV&&!FVS.includes(c)).concat(sep?FVS:[FV]);
+  if(sep)vai(iJ,iF);else{vai(sc[iF]?iF:iV,iJ);[iF,iV].forEach(i=>{delete sc[i];delete st[i]})}
+  S.funcs[d]=l.join(",");
+  if(!sep&&precisa(d).length===doDia(d).length)S.funcs[d]="";
+  return true;
+}
+const cargoI=n=>CARGOS.findIndex(c=>c[0]===n);
+function setFV(sep){const l=precisa(day).map(i=>CARGOS[i][0]);if(sep?FVS.every(c=>l.includes(c)):l.includes(FV))return;if(separaFV(day,sep))salvaFunc();else R()}
 // líder: escolher as funções do dia ou marcar "sem culto"
 function funcForm(){
-  const f=(S.funcs||{})[day]||"",sem=f==="nenhum",at=CARGOS.map((c,i)=>i).filter(i=>naEscala(CARGOS[i][0])),l=precisa(day).filter(i=>at.includes(i));
+  const f=(S.funcs||{})[day]||"",sem=f==="nenhum",at=doDia(day),l=precisa(day).filter(i=>at.includes(i));
   return `<details class="sw"><summary><b>Funções deste dia</b>${sem?" · sem culto":l.length<at.length?" · "+l.length+" de "+at.length:""}</summary><p class="muted" style="margin:8px 0">Desmarque as funções que não serão usadas neste dia. Assim ninguém recebe aviso de vaga para elas.</p>${at.map(i=>`<div class="chk"><input type="checkbox" id="fu${i}" ${!sem&&l.includes(i)?"checked":""} ${sem?"disabled":""} onchange="setFunc()"><label for="fu${i}">${CARGOS[i][0]}</label></div>`).join("")}<div class="chk"><input type="checkbox" id="fsem" ${sem?"checked":""} onchange="setFunc()"><label for="fsem"><b>Sem culto neste dia</b></label></div></details>`;
 }
 function setFunc(){
-  if(fsem.checked){S.funcs[day]="nenhum"}else{const at=CARGOS.map((c,i)=>i).filter(i=>naEscala(CARGOS[i][0])),l=at.filter(i=>document.getElementById("fu"+i).checked);if(!l.length){alert("Deixe ao menos uma função, ou marque Sem culto.");return R()}S.funcs[day]=l.length===at.length?"":l.map(i=>CARGOS[i][0]).join(",")}
+  if(fsem.checked){S.funcs[day]="nenhum"}else{const at=doDia(day),l=at.filter(i=>document.getElementById("fu"+i).checked);if(!l.length){alert("Deixe ao menos uma função, ou marque Sem culto.");return R()}S.funcs[day]=l.length===at.length&&!(S.fv&&separado(day))?"":l.map(i=>CARGOS[i][0]).join(",")}
   if(S.funcs[day]){const sc=S.scale[day]||{};Object.keys(sc).forEach(i=>{if(!precisa(day).includes(+i))delete sc[i]})}
   salvaFunc();
 }
 function salvaFunc(){save();R()}
-function autoForm(){return `<div class="sw"><b>Escala automática</b><p class="muted" style="margin:4px 0 10px">${liderArea()?"Só as funções de "+AREAS[me.role].join(" e ")+". ":""}Preenche as funções vazias com quem marcou disponibilidade, dando a vez para quem serviu menos nos últimos meses e evitando a mesma pessoa em cultos seguidos. Fica como rascunho: ${liderArea()?"você confere e ajusta; o ADM ou o líder finaliza.":"você confere, ajusta e finaliza."}</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora: “Você foi escalado(a), confirme sua participação”.</label></div><div class="acts"><button class="btn sm gold" onclick="autoDia(this)">Preencher este dia</button><button class="btn sm ghost" onclick="abrirMes()">Montar o mês todo</button></div></div>`}
+function autoForm(){return `<div class="sw"><b>Escala automática</b><p class="muted" style="margin:4px 0 10px">${liderArea()?"Só as funções de "+areaTxt()+". ":""}Preenche as funções vazias com quem marcou disponibilidade, dando a vez para quem serviu menos nos últimos meses e evitando a mesma pessoa em cultos seguidos. Fica como rascunho: ${liderArea()?"você confere e ajusta; o ADM ou o líder finaliza.":"você confere, ajusta e finaliza."}</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora: “Você foi escalado(a), confirme sua participação”.</label></div><div class="acts"><button class="btn sm gold" onclick="autoDia(this)">Preencher este dia</button><button class="btn sm ghost" onclick="abrirMes()">Montar o mês todo</button></div></div>`}
 const sugOn=()=>{try{return localStorage.getItem("ser_sug")!=="0"}catch(e){return true}};
 function setS(i,v){S.scale[day]=S.scale[day]||{};if(v)S.scale[day][i]=+v;else delete S.scale[day][i];save();R()}
 function setN(v){S.notes[day]=v;save()}
@@ -480,7 +509,7 @@ function selAcomp(i){
 }
 function treinoEd(m){
   if(!S.v20||m.role==="inativo")return"";
-  const cs=CARGOS.filter(([c,k])=>naEscala(c)&&m.min.includes(k)&&podeCargo(c)),on=CARGOS.filter(([c])=>naEscala(c)&&emTreino(m.id,c)).map(([c])=>c);
+  const cs=CARGOS.filter(([c,k])=>c!==FV&&naEscala(c)&&m.min.includes(k)&&podeCargo(c)),on=CARGOS.filter(([c])=>c!==FV&&naEscala(c)&&emTreino(m.id,c)).map(([c])=>c);
   if(!cs.length)return on.length?`<br><span class="muted">Em treinamento: ${esc(on.join(", "))}</span>`:"";
   return `<details style="margin-top:6px;width:0;min-width:100%"><summary class="muted">Em treinamento${on.length?": <b>"+esc(on.join(", "))+"</b>":""}</summary><p class="muted" style="margin:4px 0">Marque as funções que a pessoa ainda está aprendendo. Nelas, ela só entra como acompanhante. Desmarque quando já puder servir sozinha.</p>${cs.map(([c],i)=>`<div class="chk"><input type="checkbox" id="tr${m.id}_${i}" ${on.includes(c)?"checked":""} onchange="setTreino(${m.id},'${c}',this.checked)"><label for="tr${m.id}_${i}">${c}</label></div>`).join("")}</details>`;
 }
@@ -511,7 +540,7 @@ function vMes(){
   const vagas=cultos.reduce((n,d)=>n+vagasDe(d).length,0),por={};
   cultos.forEach(d=>new Set(Object.values(S.scale[d]||{})).forEach(id=>{por[id]=(por[id]||0)+1}));
   let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('escala')">‹ Voltar para o dia</button><h2>Escala do mês</h2>`+mesBar(m,"setMesV",false);
-  if(canEsc())h+=`<div class="sw"><b>Montar ${nm}</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias ${liderArea()?"de "+AREAS[me.role].join(" e "):"de todos os cultos"} de uma vez, dividindo as vezes entre a equipe. O que você já escolheu não muda e nada é finalizado sozinho.</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora o convite para confirmar.</label></div><button class="btn gold block" onclick="autoMes(this)">Montar o mês</button></div>`;
+  if(canEsc())h+=`<div class="sw"><b>Montar ${nm}</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias ${liderArea()?"de "+areaTxt():"de todos os cultos"} de uma vez, dividindo as vezes entre a equipe. O que você já escolheu não muda e nada é finalizado sozinho.</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora o convite para confirmar.</label></div><button class="btn gold block" onclick="autoMes(this)">Montar o mês</button></div>`;
   h+=`<p style="margin:0 0 10px"><b>${cultos.length}</b> ${cultos.length===1?"culto":"cultos"} · <b>${cultos.filter(d=>S.pub[d]).length}</b> finalizados · ${vagas?`<b style="color:var(--er)">${vagas} ${vagas>1?"vagas abertas":"vaga aberta"}</b>`:"nenhuma vaga aberta"}</p>`;
   h+=l.map((d,k)=>{
     if(semCulto(d))return `<div class="card muted">${fmt(d)} · sem culto</div>`;
