@@ -25,7 +25,10 @@ const SHEETS = {
   Acompanha: ["data", "cargo", "membro"],   // ser-v20: quem acompanha o titular em cada dia (em treinamento, não ocupa a vaga)
 };
 const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum" };
+// ser-v23: funções que saíram das opções de escala. Quem já estava escalado continua; para voltar, tire da lista (aqui e no index.html)
+const FORA = ["Técnico de Som"], naEscala_ = c => !FORA.includes(c);
 const MINS = ["follow", "som", "ilum"];
+const minOn_ = k => Object.keys(CARGOS).some(c => CARGOS[c] === k && naEscala_(c));   // ministério sem função na escala some do cadastro e das reuniões (quem é dele continua guardado)
 // Líder de área (ser-v19): escala, aprova trocas e escreve o checklist só das funções da área dele.
 const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
 const ROLES = ["admin", "pastor", "lider", "member", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM
@@ -88,6 +91,7 @@ function route_(r) {
     case "suggestion.add": return locked_(() => suggestionAdd_(me, r));
     case "file.upload": return fileUpload_(me, r);
     case "file.get": return fileGet_(me, r);
+    case "file.avisar": return locked_(() => ({ avisados: arqAvisa_([me.id]) }));
     case "file.holyrics": return locked_(() => fileHolyrics_(me, r));
     case "file.del": return locked_(() => fileDel_(me, r));
     case "avisos.lidos": return locked_(() => avisosLidos_(me, r));
@@ -141,7 +145,7 @@ function cargosDo_(ev) {
   const f = String((ev && ev.funcoes) || "");
   if (f === "nenhum") return [];
   const l = f.split(",").filter(c => CARGOS[c]);
-  return l.length ? l : Object.keys(CARGOS);
+  return (l.length ? l : Object.keys(CARGOS)).filter(naEscala_);
 }
 // Período de ausência e treinamento (ser-v20)
 const ausente_ = (id, d, aus) => (aus || rows_("Ausencias")).some(a => a.membro === id && a.inicio <= d && d <= a.fim);
@@ -321,7 +325,7 @@ function who_(tok) {
 function register_(r) {
   return locked_(() => {
     const phone = phone_(r.phone), name = String(r.name || "").trim(), email = String(r.email || "").trim().toLowerCase();
-    const mins = (r.ministries || []).filter(x => MINS.includes(x));
+    const mins = (r.ministries || []).filter(minOn_);
     if (!name || phone.length < 10 || !mins.length) fail_("Dados incompletos", 400);
     if (!validDate_(r.birth) || r.birth < "1900-01-01" || r.birth > today_()) fail_("Data de nascimento inválida", 400);
     if (!validEmail_(email)) fail_("E-mail inválido", 400);
@@ -426,7 +430,7 @@ function notifs_(me, mem, eventos, scale, av) {
     else if (d > hoje && d <= fim) out.push({ id: "reu:" + x.id, k: "reu:" + x.id, type: "reuniao", level: "info", date: d, title: "Reunião marcada", text: txt });
   });
   // 4) a partir do dia 25: marcar a disponibilidade do próximo mês
-  if (Number(hoje.slice(8)) >= 25) {
+  if (Number(hoje.slice(8)) >= 25 && meus.some(minOn_)) {
     const y = Number(hoje.slice(0, 4)), mo = Number(hoje.slice(5, 7)), ym = (mo === 12 ? y + 1 : y) + "-" + String(mo === 12 ? 1 : mo + 1).padStart(2, "0");
     if (!av.some(a => a.membro === me.id && a.data.slice(0, 7) === ym) && !aus.some(a => a.membro === me.id && a.inicio <= ym + "-01" && a.fim >= ym + "-28"))
       out.push({ id: "disp:" + ym, k: "disp:" + ym, type: "disp", level: "info", date: ym + "-01", act: "disp", title: "Marque sua disponibilidade",
@@ -470,7 +474,7 @@ function notifs_(me, mem, eventos, scale, av) {
 }
 
 // ---------- Avisos automáticos por e-mail + registro de quem foi avisado ----------
-function avisosAuto() { locked_(() => { limpeza_(); avisosAuto_(false); lembretePendentes_(); }); backupSemanal_(); }   // gatilho de hora em hora (avisos só das 7h às 21h)
+function avisosAuto() { locked_(() => { limpeza_(); avisosAuto_(false); lembretePendentes_(); }); arquivosAuto_(); backupSemanal_(); }   // gatilho de hora em hora (avisos só das 7h às 21h)
 function emailAviso_(m, n) {
   const link = P_().getProperty("APP_URL"), nome = m.nome.split(" ")[0];
   const assunto = n.type === "escala" ? "Ser: você está na escala (" + fmtBr_(n.date) + ")"
@@ -595,6 +599,7 @@ function state_(me) {
     token: me._exp && me._exp - Date.now() < 15 * 864e5 ? token_(me.id) : undefined,   // renova o login sozinho
     convite: adm ? (P_().getProperty("CONVITE") || "") : undefined,
     canHol: canHol_(me),
+    holAuto: true,   // ser-v22: todo arquivo enviado vai sozinho para a pasta do Holyrics
     push: { key: vapid_().pub, aparelhos: rows_("Aparelhos").filter(s => s.membro === me.id).length },
     notifs: notifs_(me, todos, evAll, scale, av),
     members: mem.map(see ? full : basic),
@@ -649,6 +654,7 @@ function eventPut_(me, r) {
     const m = mem.find(x => x.id === Number(r.scale[c]));
     if (!m || m.funcao === "inativo" || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
     const velho = antes.find(s => s.cargo === c && s.membro === m.id);
+    if (!velho && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
     if (!velho && ausente_(m.id, d, aus)) fail_(m.nome + " marcou ausência neste período. Escolha outra pessoa.", 400);
     if (!velho && emTreino_(m.id, c, tre)) fail_(m.nome + " está em treinamento em " + c + ": entra só como acompanhante.", 400);
     if (velho) sc.push(velho);   // mesma pessoa na mesma função: mantém a confirmação
@@ -664,7 +670,7 @@ function eventPut_(me, r) {
   evs.push({ data: d, titulo: String(r.title || ""), publicado: r.published ? "1" : "", obs: String(r.note || ""), funcoes });
   write_("Eventos", evs);
   write_("Escala", sc);
-  limpaAcomp_(d, sc, cargosDo_({ funcoes }));
+  limpaAcomp_(d, sc, cargosDo_({ funcoes }).concat(FORA.filter(c => sc.some(s => s.data === d && s.cargo === c))));
   if (convites) avisosAuto_(true, null, n => n.type === "convite" && n.date === d);   // convite sai na hora
   if (r.published && area) avisosAuto_(true, d);   // líder de área mudou escala já finalizada: quem entrou recebe na hora
   if (r.published && !area) {   // escala finalizada depois do horário padrão: avisa na hora
@@ -705,7 +711,7 @@ function memberRole_(me, r) {
 }
 function memberMin_(me, r) {
   need_(me, ["admin", "lider"]);
-  const m = (r.ministries || []).filter(x => MINS.includes(x));
+  const alvo = rows_("Membros").find(x => x.id === Number(r.id)), m = (r.ministries || []).filter(x => minOn_(x) || (MINS.includes(x) && alvo && minsDe_(alvo).includes(x)));
   if (!m.length) fail_("Informe ao menos um ministério", 400);
   write_("Membros", rows_("Membros").map(x => x.id === Number(r.id) ? Object.assign(x, { ministerios: m.join(",") }) : x));
   return true;
@@ -721,7 +727,7 @@ function meUpdate_(me, r) {   // o membro NÃO altera os próprios ministérios
 function meetingAdd_(me, r) {
   need_(me, ["admin", "lider", "pastor"]);
   const min = r.min || "geral";
-  if (!String(r.title || "").trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.date || "") || !(min === "geral" || MINS.includes(min))) fail_("Dados incompletos", 400);
+  if (!String(r.title || "").trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.date || "") || !(min === "geral" || minOn_(min))) fail_("Dados incompletos", 400);
   const id = rows_("Reunioes").reduce((a, x) => Math.max(a, x.id), 0) + 1;
   add_("Reunioes", { id, titulo: String(r.title).trim().slice(0, 200), inicio: r.date, ministerio: min });
   avisosAuto_(true, null, n => n.k === "reu:" + id || n.k === "reu:" + id + ":hoje");   // avisa quem participa, na hora
@@ -733,6 +739,7 @@ function meetingEdit_(me, r) {
   if (!String(r.title || "").trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.date || "") || !(min === "geral" || MINS.includes(min))) fail_("Dados incompletos", 400);
   const all = rows_("Reunioes");
   if (!all.some(x => x.id === Number(r.id))) fail_("Reunião não encontrada", 404);
+  if (min !== "geral" && !minOn_(min) && !all.some(x => x.id === Number(r.id) && x.ministerio === min)) fail_("Dados incompletos", 400);
   write_("Reunioes", all.map(x => x.id === Number(r.id) ? Object.assign(x, { titulo: String(r.title).trim().slice(0, 200), inicio: r.date, ministerio: min }) : x));
   return true;
 }
@@ -843,7 +850,7 @@ function escalaSair_(me, r) {
   // pedidos de troca dessa pessoa nesse dia perdem o sentido
   const tr = rows_("Trocas"), velhas = tr.filter(t => t.data === d && t.de === me.id && (t.status === "aberta" || t.status === "aguardando"));
   if (velhas.length) write_("Trocas", tr.map(t => velhas.includes(t) ? Object.assign(t, { status: "cancelada" }) : t));
-  const texto = me.nome + (sugestao ? " recusou a sugestão para " : " não vai poder servir em ") + fmtBr_(d) + " (" + cargos + ")." + (motivo ? " Motivo: " + motivo : "") + " Escolha outra pessoa na escala.";
+  const texto = me.nome + (sugestao ? " recusou a sugestão para " : " não vai poder servir em ") + fmtBr_(d) + " (" + cargos + ")." + (motivo ? " Motivo: " + motivo : "") + (meus.some(s => naEscala_(s.cargo)) ? " Escolha outra pessoa na escala." : "");
   const lideres = ativos_(rows_("Membros")).filter(m => m.id !== me.id && meus.some(s => podeCargo_(m, s.cargo))).map(m => m.id);   // ADM, líder e líder da área
   avisa_(lideres, { title: sugestao ? "Sugestão recusada" : "Troca na escala", body: texto, tag: "saida:" + d + ":" + me.id, url: "./?aba=escala" }, "saida", d);
   return true;
@@ -991,6 +998,7 @@ function limpaAcomp_(d, scale, cargos) {
 function treinoSet_(me, r) {   // liga ou desliga "em treinamento" de uma pessoa em uma função
   const c = r.cargo, id = Number(r.id), m = ativos_(rows_("Membros")).find(x => x.id === id);
   if (!CARGOS[c]) fail_("Função inválida", 400);
+  if (r.on && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
   if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
   if (!m || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não é do ministério desta função", 400);
   const outros = rows_("Treinos").filter(t => !(t.membro === id && t.cargo === c));
@@ -1007,6 +1015,7 @@ function acompanhaSet_(me, r) {   // escolhe (ou tira) quem acompanha o titular 
   if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
   const outros = all.filter(x => !(x.data === d && x.cargo === c));
   if (!id) { write_("Acompanha", outros); return true; }
+  if (!naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
   const m = ativos_(rows_("Membros")).find(x => x.id === id);
   if (!m || !emTreino_(id, c) || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não está em treinamento em " + c + ". Atualize o app.", 400);
   if (ausente_(id, d)) fail_(m.nome + " marcou ausência neste período.", 400);
@@ -1157,12 +1166,67 @@ function fileUpload_(me, r) {
   const bytes = Utilities.base64Decode(r.data);
   if (bytes.length > 10 * 1024 * 1024) fail_("Arquivo maior que 10 MB", 413);
   const f = DriveApp.getFolderById(P_().getProperty("DIR_ARQ")).createFile(Utilities.newBlob(bytes, r.mime || "application/octet-stream", name));
-  const id = locked_(() => {
-    const nid = rows_("Arquivos").reduce((a, x) => Math.max(a, x.id), 0) + 1;
-    add_("Arquivos", { id: nid, nome: name, tipo, kb: Math.round(bytes.length / 1024), membro: me.id, data: today_(), drive: f.getId(), holyrics: "" });
-    return nid;
+  return locked_(() => {
+    limpaMemo_();
+    const row = { id: rows_("Arquivos").reduce((a, x) => Math.max(a, x.id), 0) + 1, nome: name, tipo, kb: Math.round(bytes.length / 1024), membro: me.id, data: today_(), drive: f.getId(), holyrics: "fila" };
+    try { copiaHol_(row); } catch (e) { console.error("Holyrics (" + row.id + "): " + e.message); }   // o arquivo não se perde: fica na fila e o gatilho tenta de novo
+    add_("Arquivos", row);
+    P_().setProperty("ARQ_AVISAR", JSON.stringify(arqPend_().concat([{ id: row.id, m: me.id, t: Date.now() }])));
+    return { id: row.id, holyrics: row.holyrics };
   });
-  return { id };
+}
+// Copia para a pasta do Holyrics (sincronizada no computador do culto) e marca a linha; quem chama grava
+function copiaHol_(row) {
+  const root = DriveApp.getFolderById(P_().getProperty("DIR_HOL")), it = root.getFoldersByName(row.tipo);
+  const dest = it.hasNext() ? it.next() : root.createFolder(row.tipo);
+  row.holid = DriveApp.getFileById(row.drive).makeCopy(row.id + "-" + row.nome, dest).getId();   // número na frente: nomes iguais não se misturam
+  row.holyrics = "ok";
+}
+// Gatilho de hora em hora: tenta de novo o que ficou na fila do Holyrics e avisa a Projeção se o app fechou antes de avisar.
+// Arquivos antigos (sem "fila") não entram: só pelo botão Enviar ao Holyrics.
+function arquivosAuto_() {
+  try {
+    limpaMemo_();
+    rows_("Arquivos").filter(x => x.holyrics === "fila").slice(0, 20).forEach(f => locked_(() => {   // uma trava por arquivo: não segura o app
+      limpaMemo_();
+      const all = rows_("Arquivos"), x = all.find(y => y.id === f.id && y.holyrics === "fila");
+      if (!x) return;   // já foi pelo botão ou foi apagado
+      try { copiaHol_(x); } catch (e) { return console.error("Holyrics (" + x.id + "): " + e.message); }
+      write_("Arquivos", all);
+    }));
+    const hh = Number(Utilities.formatDate(new Date(), TZ, "H"));
+    if (hh < 7 || hh >= 21) return;
+    locked_(() => arqAvisa_([...new Set(arqPend_().filter(p => Date.now() - p.t > 10 * 60000).map(p => p.m))]));   // 10 min: não corta um envio em andamento
+  } catch (e) { console.error("Arquivos: " + e.message); }
+}
+// Lê os dados de novo: outra pessoa pode ter enviado ou apagado um arquivo enquanto esta chamada esperava a trava
+function limpaMemo_() { Object.keys(MEMO_).forEach(k => delete MEMO_[k]); }
+// Arquivos enviados que ainda não viraram aviso: [{ id, m: quem enviou, t: quando }]
+function arqPend_() { try { return JSON.parse(P_().getProperty("ARQ_AVISAR") || "[]"); } catch (e) { return []; } }
+// Um aviso só por envio (vários arquivos juntos) para quem está na Projeção do próximo culto com escala finalizada (até 7 dias)
+function arqAvisa_(quem) {
+  const pend = arqPend_(), meus = pend.filter(p => quem.includes(p.m));
+  if (!meus.length) return 0;
+  limpaMemo_();
+  P_().setProperty("ARQ_AVISAR", JSON.stringify(pend.filter(p => !quem.includes(p.m))));   // tira antes de avisar: nunca avisa duas vezes
+  const hoje = today_(), fim = today_(7), arqs = rows_("Arquivos"), mem = rows_("Membros");
+  const esc = rows_("Escala").filter(s => s.cargo === "Projeção" && s.status !== "pendente");
+  const ev = rows_("Eventos").filter(e => e.publicado === "1" && e.data >= hoje && e.data <= fim && esc.some(s => s.data === e.data)).sort((a, b) => a.data < b.data ? -1 : 1)[0];
+  if (!ev) return 0;
+  let n = 0;
+  quem.forEach(q => {
+    const l = arqs.filter(x => meus.some(p => p.m === q && p.id === x.id)), ids = [...new Set(esc.filter(s => s.data === ev.data && s.membro !== q).map(s => s.membro))];
+    if (!l.length || !ids.length) return;
+    const nome = ((mem.find(m => m.id === q) || {}).nome || "Alguém").split(" ")[0], um = l.length === 1;
+    const tipos = [["Imagens", "imagem", "imagens"], ["Vídeos", "vídeo", "vídeos"], ["Áudios", "áudio", "áudios"]]
+      .map(t => [l.filter(x => x.tipo === t[0]).length, t[1], t[2]]).filter(t => t[0]).map(t => t[0] + " " + (t[0] === 1 ? t[1] : t[2]));
+    const oque = tipos.length > 1 ? tipos.slice(0, -1).join(", ") + " e " + tipos[tipos.length - 1] : tipos[0];
+    avisa_(ids, { title: um ? "Arquivo novo para a Projeção" : "Arquivos novos para a Projeção",
+      body: nome + " enviou " + oque + (um ? " (" + l[0].nome.slice(0, 80) + ")" : "") + ". " + (l.every(x => x.holyrics === "ok") ? (um ? "Já está" : "Já estão") + " na pasta do Holyrics." : um ? "Ainda está na fila do Holyrics." : "Parte ainda está na fila do Holyrics.") + " Você está na Projeção de " + fmtBr_(ev.data) + ".",
+      tag: "arq:" + l[l.length - 1].id, url: "./?aba=arquivos" }, "arquivo", ev.data);
+    n += ids.length;
+  });
+  return n;
 }
 function fileGet_(me, r) {
   const row = rows_("Arquivos").find(x => x.id === Number(r.id));
@@ -1177,20 +1241,20 @@ function emProjecao_(me) {
   return rows_("Escala").some(s => s.cargo === "Projeção" && s.membro === me.id && datas.includes(s.data));
 }
 function canHol_(me) { return geral_(me) || me.funcao === "lider_proj" || emProjecao_(me); }
-function fileHolyrics_(me, r) {   // ADM, líder ou quem está na Projeção; copia para a pasta do Holyrics (sincronizada no computador do culto)
+function fileHolyrics_(me, r) {   // envio pelo botão (arquivos antigos ou na fila): ADM, líder ou quem está na Projeção
   if (!canHol_(me)) fail_("O envio ao Holyrics é só para quem está escalado na Projeção, para o líder e para o ADM", 403);
+  limpaMemo_();
   const all = rows_("Arquivos"), row = all.find(x => x.id === Number(r.id));
   if (!row) fail_("Arquivo não encontrado", 404);
   if (row.holyrics === "ok") return true;
-  const root = DriveApp.getFolderById(P_().getProperty("DIR_HOL")), it = root.getFoldersByName(row.tipo);
-  const dest = it.hasNext() ? it.next() : root.createFolder(row.tipo);
-  const copia = DriveApp.getFileById(row.drive).makeCopy(row.id + "-" + row.nome, dest);   // número na frente: nomes iguais não se misturam
-  write_("Arquivos", all.map(x => x.id === row.id ? Object.assign(x, { holyrics: "ok", holid: copia.getId() }) : x));
+  copiaHol_(row);
+  write_("Arquivos", all);
   return true;
 }
 
 // Apagar: ADM e líder apagam qualquer arquivo; cada pessoa apaga os próprios. Vai para a lixeira do Drive (30 dias).
 function fileDel_(me, r) {
+  limpaMemo_();
   const all = rows_("Arquivos"), row = all.find(x => x.id === Number(r.id));
   if (!row) fail_("Arquivo não encontrado", 404);
   if (!["admin", "lider"].includes(me.funcao) && row.membro !== me.id) fail_("Sem permissão", 403);

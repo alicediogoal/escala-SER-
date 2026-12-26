@@ -63,7 +63,7 @@ async function carregar() {
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
   S.avail[me.id] = s.mine;
   S.convite = s.convite;
-  S.canHol = !!s.canHol; S.notifs = s.notifs || []; S.push = s.push || null;
+  S.canHol = !!s.canHol; S.holAuto = !!s.holAuto; S.notifs = s.notifs || []; S.push = s.push || null;
   S.meets = s.meetings.map(x => ({ id: x.id, title: x.title, date: x.date, min: x.min })); S.sugs = s.suggestions || [];
   S.files = s.files.map(f => ({ id: f.id, name: f.name, kb: f.kb, by: f.by || "—", kind: KIND[f.kind] || f.kind, hol: f.holyrics, mid: f.mid, off: false }));
   await Promise.all(S.files.map(async f => { try { f.off = !!(await idbGet(f.id)); } catch (e) {} }));
@@ -143,7 +143,7 @@ function regView() {
 <label for="rb">Data de nascimento</label><input id="rb" type="date" min="1900-01-01" max="${hoje}" autocomplete="bday" value="${esc(d.b || "")}">
 <label for="re">E-mail</label><input id="re" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="${esc(d.e || "")}">
 <p style="margin:4px 0"><b>Em quais ministérios você serve?</b></p>
-${Object.entries(MIN).map(([k, v]) => `<div class="chk"><input type="checkbox" class="rm" value="${k}" id="r${k}" ${(d.m || []).includes(k) ? "checked" : ""}><label for="r${k}">${v}</label></div>`).join("")}
+${MINS_ON.map(([k, v]) => `<div class="chk"><input type="checkbox" class="rm" value="${k}" id="r${k}" ${(d.m || []).includes(k) ? "checked" : ""}><label for="r${k}">${v}</label></div>`).join("")}
 <label for="rv">Código de convite (se o líder passou um)</label><input id="rv" autocomplete="off" autocapitalize="characters" placeholder="Ex.: A1B2C3" value="${esc(d.v || "")}">
 <div class="chk"><input id="rc" type="checkbox" ${d.c ? "checked" : ""}><label for="rc">Aceito receber lembretes de escala e avisos por e-mail.</label></div>
 ${err ? `<p style="color:var(--er)">${err}</p>` : ""}
@@ -412,7 +412,7 @@ async function setRole(id, r) {
 async function setMin(id, k, on) {
   const m = S.members.find(x => x.id === id); if (!m) return;
   const s = new Set(m.min); on ? s.add(k) : s.delete(k);
-  if (!s.size) { alert("A pessoa precisa ter ao menos um ministério."); return R(); }
+  if (![...s].some(minOn)) { alert("A pessoa precisa ter ao menos um ministério."); return R(); }
   try { await call("member.min", { id, ministries: [...s] }); await carregar(); R(); } catch (e) { falha(e); }
 }
 async function savePerfil() {
@@ -449,11 +449,13 @@ async function addF(el) {
   aviso.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9;background:#6FE3C4;color:#06302F;padding:8px;text-align:center;font-size:14px";
   aviso.textContent = "Enviando arquivos... aguarde.";
   document.body.appendChild(aviso);
+  let foi = 0;
   for (const f of [...el.files]) {
     if (f.size > 10 * 1024 * 1024) { alert(f.name + ": o arquivo passa de 10 MB. Reduza o tamanho (limite do plano gratuito)."); continue; }
-    try { const d = await call("file.upload", { name: f.name, mime: f.type, data: await toB64(f) }); try { await idbSet(d.id, f); } catch (e) {} }
+    try { const d = await call("file.upload", { name: f.name, mime: f.type, data: await toB64(f) }); foi++; try { await idbSet(d.id, f); } catch (e) {} }
     catch (e) { alert(f.name + ": " + e.message); }
   }
+  if (foi && S.holAuto) try { await call("file.avisar"); } catch (e) {}   // um aviso só para a Projeção; se falhar, o servidor avisa na próxima hora
   aviso.remove();
   try { await carregar(); } catch (e) {}
   R();
