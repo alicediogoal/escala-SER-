@@ -143,7 +143,7 @@ function regView() {
 <label for="rb">Data de nascimento</label><input id="rb" type="date" min="1900-01-01" max="${hoje}" autocomplete="bday" value="${esc(d.b || "")}">
 <label for="re">E-mail</label><input id="re" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="${esc(d.e || "")}">
 <p style="margin:4px 0"><b>Em quais ministérios você serve?</b></p>
-${Object.entries(MIN).map(([k, v]) => `<div class="chk"><input type="checkbox" class="rm" value="${k}" id="r${k}" ${(d.m || []).includes(k) ? "checked" : ""}><label for="r${k}">${v}</label></div>`).join("")}
+${MINS_ON.map(([k, v]) => `<div class="chk"><input type="checkbox" class="rm" value="${k}" id="r${k}" ${(d.m || []).includes(k) ? "checked" : ""}><label for="r${k}">${v}</label></div>`).join("")}
 <label for="rv">Código de convite (se o líder passou um)</label><input id="rv" autocomplete="off" autocapitalize="characters" placeholder="Ex.: A1B2C3" value="${esc(d.v || "")}">
 <div class="chk"><input id="rc" type="checkbox" ${d.c ? "checked" : ""}><label for="rc">Aceito receber lembretes de escala e avisos por e-mail.</label></div>
 ${err ? `<p style="color:var(--er)">${err}</p>` : ""}
@@ -412,7 +412,7 @@ async function setRole(id, r) {
 async function setMin(id, k, on) {
   const m = S.members.find(x => x.id === id); if (!m) return;
   const s = new Set(m.min); on ? s.add(k) : s.delete(k);
-  if (!s.size) { alert("A pessoa precisa ter ao menos um ministério."); return R(); }
+  if (![...s].some(minOn)) { alert("A pessoa precisa ter ao menos um ministério."); return R(); }
   try { await call("member.min", { id, ministries: [...s] }); await carregar(); R(); } catch (e) { falha(e); }
 }
 async function savePerfil() {

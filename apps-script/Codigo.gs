@@ -25,7 +25,10 @@ const SHEETS = {
   Acompanha: ["data", "cargo", "membro"],   // ser-v20: quem acompanha o titular em cada dia (em treinamento, não ocupa a vaga)
 };
 const CARGOS = { "Projeção": "follow", "Fotografia": "follow", "Vídeo": "follow", "Story": "follow", "Técnico de Som": "som", "Técnico de Iluminação": "ilum" };
+// ser-v23: funções que saíram das opções de escala. Quem já estava escalado continua; para voltar, tire da lista (aqui e no index.html)
+const FORA = ["Técnico de Som"], naEscala_ = c => !FORA.includes(c);
 const MINS = ["follow", "som", "ilum"];
+const minOn_ = k => Object.keys(CARGOS).some(c => CARGOS[c] === k && naEscala_(c));   // ministério sem função na escala some do cadastro e das reuniões (quem é dele continua guardado)
 // Líder de área (ser-v19): escala, aprova trocas e escreve o checklist só das funções da área dele.
 const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
 const ROLES = ["admin", "pastor", "lider", "member", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM
@@ -142,7 +145,7 @@ function cargosDo_(ev) {
   const f = String((ev && ev.funcoes) || "");
   if (f === "nenhum") return [];
   const l = f.split(",").filter(c => CARGOS[c]);
-  return l.length ? l : Object.keys(CARGOS);
+  return (l.length ? l : Object.keys(CARGOS)).filter(naEscala_);
 }
 // Período de ausência e treinamento (ser-v20)
 const ausente_ = (id, d, aus) => (aus || rows_("Ausencias")).some(a => a.membro === id && a.inicio <= d && d <= a.fim);
@@ -322,7 +325,7 @@ function who_(tok) {
 function register_(r) {
   return locked_(() => {
     const phone = phone_(r.phone), name = String(r.name || "").trim(), email = String(r.email || "").trim().toLowerCase();
-    const mins = (r.ministries || []).filter(x => MINS.includes(x));
+    const mins = (r.ministries || []).filter(minOn_);
     if (!name || phone.length < 10 || !mins.length) fail_("Dados incompletos", 400);
     if (!validDate_(r.birth) || r.birth < "1900-01-01" || r.birth > today_()) fail_("Data de nascimento inválida", 400);
     if (!validEmail_(email)) fail_("E-mail inválido", 400);
@@ -427,7 +430,7 @@ function notifs_(me, mem, eventos, scale, av) {
     else if (d > hoje && d <= fim) out.push({ id: "reu:" + x.id, k: "reu:" + x.id, type: "reuniao", level: "info", date: d, title: "Reunião marcada", text: txt });
   });
   // 4) a partir do dia 25: marcar a disponibilidade do próximo mês
-  if (Number(hoje.slice(8)) >= 25) {
+  if (Number(hoje.slice(8)) >= 25 && meus.some(minOn_)) {
     const y = Number(hoje.slice(0, 4)), mo = Number(hoje.slice(5, 7)), ym = (mo === 12 ? y + 1 : y) + "-" + String(mo === 12 ? 1 : mo + 1).padStart(2, "0");
     if (!av.some(a => a.membro === me.id && a.data.slice(0, 7) === ym) && !aus.some(a => a.membro === me.id && a.inicio <= ym + "-01" && a.fim >= ym + "-28"))
       out.push({ id: "disp:" + ym, k: "disp:" + ym, type: "disp", level: "info", date: ym + "-01", act: "disp", title: "Marque sua disponibilidade",
@@ -651,6 +654,7 @@ function eventPut_(me, r) {
     const m = mem.find(x => x.id === Number(r.scale[c]));
     if (!m || m.funcao === "inativo" || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
     const velho = antes.find(s => s.cargo === c && s.membro === m.id);
+    if (!velho && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
     if (!velho && ausente_(m.id, d, aus)) fail_(m.nome + " marcou ausência neste período. Escolha outra pessoa.", 400);
     if (!velho && emTreino_(m.id, c, tre)) fail_(m.nome + " está em treinamento em " + c + ": entra só como acompanhante.", 400);
     if (velho) sc.push(velho);   // mesma pessoa na mesma função: mantém a confirmação
@@ -666,7 +670,7 @@ function eventPut_(me, r) {
   evs.push({ data: d, titulo: String(r.title || ""), publicado: r.published ? "1" : "", obs: String(r.note || ""), funcoes });
   write_("Eventos", evs);
   write_("Escala", sc);
-  limpaAcomp_(d, sc, cargosDo_({ funcoes }));
+  limpaAcomp_(d, sc, cargosDo_({ funcoes }).concat(FORA.filter(c => sc.some(s => s.data === d && s.cargo === c))));
   if (convites) avisosAuto_(true, null, n => n.type === "convite" && n.date === d);   // convite sai na hora
   if (r.published && area) avisosAuto_(true, d);   // líder de área mudou escala já finalizada: quem entrou recebe na hora
   if (r.published && !area) {   // escala finalizada depois do horário padrão: avisa na hora
@@ -707,7 +711,7 @@ function memberRole_(me, r) {
 }
 function memberMin_(me, r) {
   need_(me, ["admin", "lider"]);
-  const m = (r.ministries || []).filter(x => MINS.includes(x));
+  const alvo = rows_("Membros").find(x => x.id === Number(r.id)), m = (r.ministries || []).filter(x => minOn_(x) || (MINS.includes(x) && alvo && minsDe_(alvo).includes(x)));
   if (!m.length) fail_("Informe ao menos um ministério", 400);
   write_("Membros", rows_("Membros").map(x => x.id === Number(r.id) ? Object.assign(x, { ministerios: m.join(",") }) : x));
   return true;
@@ -723,7 +727,7 @@ function meUpdate_(me, r) {   // o membro NÃO altera os próprios ministérios
 function meetingAdd_(me, r) {
   need_(me, ["admin", "lider", "pastor"]);
   const min = r.min || "geral";
-  if (!String(r.title || "").trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.date || "") || !(min === "geral" || MINS.includes(min))) fail_("Dados incompletos", 400);
+  if (!String(r.title || "").trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.date || "") || !(min === "geral" || minOn_(min))) fail_("Dados incompletos", 400);
   const id = rows_("Reunioes").reduce((a, x) => Math.max(a, x.id), 0) + 1;
   add_("Reunioes", { id, titulo: String(r.title).trim().slice(0, 200), inicio: r.date, ministerio: min });
   avisosAuto_(true, null, n => n.k === "reu:" + id || n.k === "reu:" + id + ":hoje");   // avisa quem participa, na hora
@@ -735,6 +739,7 @@ function meetingEdit_(me, r) {
   if (!String(r.title || "").trim() || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.date || "") || !(min === "geral" || MINS.includes(min))) fail_("Dados incompletos", 400);
   const all = rows_("Reunioes");
   if (!all.some(x => x.id === Number(r.id))) fail_("Reunião não encontrada", 404);
+  if (min !== "geral" && !minOn_(min) && !all.some(x => x.id === Number(r.id) && x.ministerio === min)) fail_("Dados incompletos", 400);
   write_("Reunioes", all.map(x => x.id === Number(r.id) ? Object.assign(x, { titulo: String(r.title).trim().slice(0, 200), inicio: r.date, ministerio: min }) : x));
   return true;
 }
@@ -845,7 +850,7 @@ function escalaSair_(me, r) {
   // pedidos de troca dessa pessoa nesse dia perdem o sentido
   const tr = rows_("Trocas"), velhas = tr.filter(t => t.data === d && t.de === me.id && (t.status === "aberta" || t.status === "aguardando"));
   if (velhas.length) write_("Trocas", tr.map(t => velhas.includes(t) ? Object.assign(t, { status: "cancelada" }) : t));
-  const texto = me.nome + (sugestao ? " recusou a sugestão para " : " não vai poder servir em ") + fmtBr_(d) + " (" + cargos + ")." + (motivo ? " Motivo: " + motivo : "") + " Escolha outra pessoa na escala.";
+  const texto = me.nome + (sugestao ? " recusou a sugestão para " : " não vai poder servir em ") + fmtBr_(d) + " (" + cargos + ")." + (motivo ? " Motivo: " + motivo : "") + (meus.some(s => naEscala_(s.cargo)) ? " Escolha outra pessoa na escala." : "");
   const lideres = ativos_(rows_("Membros")).filter(m => m.id !== me.id && meus.some(s => podeCargo_(m, s.cargo))).map(m => m.id);   // ADM, líder e líder da área
   avisa_(lideres, { title: sugestao ? "Sugestão recusada" : "Troca na escala", body: texto, tag: "saida:" + d + ":" + me.id, url: "./?aba=escala" }, "saida", d);
   return true;
@@ -993,6 +998,7 @@ function limpaAcomp_(d, scale, cargos) {
 function treinoSet_(me, r) {   // liga ou desliga "em treinamento" de uma pessoa em uma função
   const c = r.cargo, id = Number(r.id), m = ativos_(rows_("Membros")).find(x => x.id === id);
   if (!CARGOS[c]) fail_("Função inválida", 400);
+  if (r.on && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
   if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
   if (!m || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não é do ministério desta função", 400);
   const outros = rows_("Treinos").filter(t => !(t.membro === id && t.cargo === c));
@@ -1009,6 +1015,7 @@ function acompanhaSet_(me, r) {   // escolhe (ou tira) quem acompanha o titular 
   if (!podeCargo_(me, c)) fail_("Sem permissão", 403);
   const outros = all.filter(x => !(x.data === d && x.cargo === c));
   if (!id) { write_("Acompanha", outros); return true; }
+  if (!naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
   const m = ativos_(rows_("Membros")).find(x => x.id === id);
   if (!m || !emTreino_(id, c) || !minsDe_(m).includes(CARGOS[c])) fail_("Esta pessoa não está em treinamento em " + c + ". Atualize o app.", 400);
   if (ausente_(id, d)) fail_(m.nome + " marcou ausência neste período.", 400);
