@@ -647,3 +647,32 @@ document.addEventListener("visibilitychange", () => {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (me) pushChecar().then(() => { if (tab === "inicio" || tab === "mais") R(); }).catch(() => {});
 })();
+
+// ---------- ser-v25: tira de uma vez, de hoje em diante, quem ficou numa função que saiu da escala ----------
+// Antes salva uma cópia no Drive. As datas passadas não mudam (contam na participação) e quem sai não recebe aviso.
+async function tiraFora(btn) {
+  if (busy) return;
+  busy = true; trava(btn, "Salvando uma cópia antes...");
+  const ver = t => { const b = [...document.querySelectorAll("button")].find(x => /tiraFora/.test(x.getAttribute("onclick") || "")); trava(b, t); };
+  let n = 0, total = 0;
+  try {
+    await carregar();   // parte sempre do que está no servidor agora
+    const l = comFora(); total = l.length;
+    if (!total) { alert("Nenhuma data tem " + FORA.join(" e ") + "."); return; }
+    if (!confirm("Tirar " + FORA.join(" e ") + " de " + total + (total > 1 ? " datas" : " data") + "?\n\n" + l.map(d => fmtTxt(d) + ": " + Object.entries(S.scale[d]).filter(([i, id]) => id && !naEscala(CARGOS[i][0])).map(([i, id]) => (S.members.find(m => m.id === id) || { name: "?" }).name).join(", ")).join("\n") + "\n\nEssas pessoas não recebem aviso.")) return;
+    const bk = await call("backup.agora");
+    for (const t of S.trocas.filter(t => !naEscala(t.cargo))) await call("troca.cancelar", { id: t.id }).catch(e => { if (e.net) throw e; });   // já encerrada: segue
+    const erros = [];
+    for (const d of l) {
+      ver("Tirando " + (n + 1) + " de " + total + "...");
+      const b = evBody(d); Object.keys(b.scale).forEach(c => { if (!naEscala(c)) delete b.scale[c]; });
+      try { await enfileira("ev:" + d, () => call("event.put", b)); n++; }
+      catch (e) { if (e.net || e.status === 401) throw e; erros.push(fmtTxt(d) + ": " + e.message); }   // uma data com problema não impede as outras
+    }
+    await carregar();
+    alert((n ? "Pronto: " : "") + FORA.join(" e ") + " saiu de " + n + (n > 1 ? " datas" : " data") + "." + (erros.length ? "\n\nNão deu nestas datas:\n" + erros.join("\n") + "\n\n" : " ") + "Os dados de antes ficaram guardados no Drive: " + bk.nome + ".");
+  } catch (e) {
+    alert(e.message + (n ? " Já saiu de " + n + " de " + total + " datas. Toque de novo para terminar." : " Nada foi mudado na escala."));
+    try { await carregar(); } catch (_) {}
+  } finally { busy = false; R(); }
+}
