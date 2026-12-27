@@ -36,8 +36,10 @@ function enfileira(chave, enviar) {
   return f.vai;
 }
 
-async function carregar() {
+async function carregar(vale) {   // vale: se devolver false, a tela mudou enquanto a resposta vinha e ela é descartada
   const s = await call("state");
+  if (vale && !vale()) return;
+  const antes = me && { av: S.avail[me.id] || [], aus: (S.ausencias || []).filter(a => a.membro === me.id) };
   const toM = m => ({ id: m.id, name: m.name, phone: m.phone || "", email: m.email || "", birth: m.birth || "", role: m.role, min: m.ministries, sabe: m.sabe });
   if (s.token) { token = s.token; try { localStorage.setItem(TK, token); } catch (e) {} }   // login renovado sozinho
   me = toM(s.me);
@@ -63,9 +65,23 @@ async function carregar() {
   S.ausencias = s.ausencias || []; S.treinos = s.treinos || []; S.acompanha = s.acompanha || []; S.backup = s.backup || null;
   S.rep = {}; (s.reps || []).forEach(x => { S.rep[x.date] = x; });
   (s.availability || []).forEach(a => (S.avail[a.membro] = S.avail[a.membro] || []).push(a.data));
+  AUS_SRV = S.ausencias.filter(a => a.membro === me.id).map(a => Object.assign({}, a));
   S.avail[me.id] = s.mine;
+  if (FILA.disp && FILA.disp.vai && antes) { S.avail[me.id] = antes.av; S.ausencias = S.ausencias.filter(a => a.membro !== me.id).concat(antes.aus); }   // ainda gravando os dias: a tela não volta atrás
   S.convite = s.convite;
   S.canHol = !!s.canHol; S.holAuto = !!s.holAuto; S.notifs = s.notifs || []; S.push = s.push || null;
+  // Convite antes de a escala ser finalizada: o servidor só manda o aviso. Aqui ele entra na escala da pessoa, para aparecer no topo do Início.
+  // Depois do "Confirmar" o aviso some do servidor; quem lembra até a escala ser finalizada é o próprio celular.
+  if (!canSee()) {
+    const poe = (d, l, st) => l.forEach(c => {
+      const i = cargoIdx(c), sc = S.scale[d] = S.scale[d] || {}, es = S.status[d] = S.status[d] || {};
+      if (i >= 0 && !sc[i]) { sc[i] = me.id; es[i] = st; }
+    });
+    S.notifs.filter(n => n.type === "convite").forEach(n => poe(n.date, n.text.split(": ").pop().replace(/\. Confirme.*$/, "").split(", "), "pendente"));
+    const cf = confLoc();
+    Object.keys(cf).forEach(d => { if (d < hojeL() || S.pub[d] || cf[d].id !== me.id) delete cf[d]; else poe(d, cf[d].l, "ok"); });
+    guardaConf(cf);
+  }
   S.meets = s.meetings.map(x => ({ id: x.id, title: x.title, date: x.date, min: x.min })); S.sugs = s.suggestions || [];
   S.files = s.files.map(f => ({ id: f.id, name: f.name, kb: f.kb, by: f.by || "—", kind: KIND[f.kind] || f.kind, hol: f.holyrics, mid: f.mid, off: false }));
   await Promise.all(S.files.map(async f => { try { f.off = !!(await idbGet(f.id)); } catch (e) {} }));
@@ -222,7 +238,7 @@ async function doReg(btn) {
 }
 function logout(auto) {
   const velho = token;
-  token = null; me = null; codeFor = ""; err = auto ? "Seu acesso venceu. Entre de novo com o código do e-mail." : "";
+  token = null; me = null; codeFor = ""; tab = "inicio"; try { history.replaceState(null, ""); } catch (e) {} err = auto ? "Seu acesso venceu. Entre de novo com o código do e-mail." : "";
   if (auto !== true) pushSair(velho);   // tocou em Sair: este aparelho deixa de receber as notificações dessa pessoa
   else PUSH.sub = null;                  // login vencido: as notificações continuam chegando
   try { localStorage.removeItem(TK); localStorage.removeItem("ser_cache"); } catch (e) {}
@@ -231,11 +247,27 @@ function logout(auto) {
 function sair() { logout(true); }
 
 // ---------- Disponibilidade e escala ----------
-async function tog(d) {
-  const a = S.avail[me.id] = S.avail[me.id] || [];
-  const i = a.indexOf(d); i < 0 ? a.push(d) : a.splice(i, 1);
+// ser-v29: "Posso" e "Não posso" num toque. AUS_SRV = ausências como estão no servidor; a gravação manda só a diferença, uma de cada vez
+let AUS_SRV = [], AVISA_ESC = {}, TOCADOS = {};
+async function gravaDias() {
+  const k = x => x.ini + "|" + x.fim, meu = () => (S.ausencias || []).filter(x => x.membro === me.id);
+  const quer = meu(), poe = quer.filter(x => !AUS_SRV.some(y => k(y) === k(x))), tira = AUS_SRV.filter(x => !quer.some(y => k(y) === k(x)));
+  const add = async () => { for (const x of poe) {
+    const r = await call("ausencia.add", { ini: x.ini, fim: x.fim });
+    AUS_SRV.push({ id: r.id, membro: me.id, ini: x.ini, fim: x.fim }); r.escalado.forEach(d => { AVISA_ESC[d] = 1; });
+  } };
+  const del = async () => { for (const x of tira) { await call("ausencia.del", { id: x.id }); AUS_SRV = AUS_SRV.filter(y => y !== x); } };
+  if (AUS_SRV.length + poe.length > LIM_AUS) { await del(); await add(); } else { await add(); await del(); }   // primeiro guarda o novo, depois apaga o antigo
+  await call("avail.set", { dates: (S.avail[me.id] || []).slice() });
+}
+async function salvaDias(ds) {
+  ds.forEach(d => { TOCADOS[d] = 1; });
   R();
-  try { await enfileira("disp", () => call("avail.set", { dates: (S.avail[me.id] || []).slice() })); } catch (e) { falha(e); }
+  try { await enfileira("disp", gravaDias); } catch (e) { AVISA_ESC = {}; TOCADOS = {}; return falha(e); }
+  if (FILA.disp.vai) return;
+  const l = Object.keys(AVISA_ESC).filter(d => TOCADOS[d] && ausente(me.id, d)).sort(); AVISA_ESC = {}; TOCADOS = {};
+  if (!l.length || !confirm("Você está na escala em:\n" + l.map(fmtTxt).join("\n") + "\n\nQuer sair e avisar o líder agora?")) return;
+  try { for (const d of l) await call("escala.sair", { date: d, motivo: "Marcou que não pode neste dia" }); await carregar(); R(); alert("Pronto. O líder foi avisado."); } catch (e) { falha(e); }
 }
 function evBody(d) {
   const o = {};
@@ -243,22 +275,27 @@ function evBody(d) {
   return { date: d, title: evTitle(d) || "", note: S.notes[d] || "", published: !!S.pub[d], funcoes: S.funcs[d] || "", scale: o };
 }
 const putEv = d => enfileira("ev:" + d, () => call("event.put", evBody(d)));   // sempre com o estado mais recente do dia
+let MEXE = 0, RELE = false;   // escolhas seguidas: só relê o servidor depois da última, para não desfazer a que ainda está indo
 async function setS(i, v) {
-  const d = day;
+  const d = day, n = ++MEXE;
   S.scale[d] = S.scale[d] || {};
   v ? S.scale[d][i] = +v : delete S.scale[d][i];
   S.status[d] = S.status[d] || {}; delete S.status[d][i];
   const convite = v && !(S.avail[+v] || []).includes(d);   // sem disponibilidade: o servidor manda o convite
   if (convite) S.status[d][i] = "pendente";
   R();
-  try { await putEv(d); if (convite) { await carregar(); R(); } } catch (e) { falha(e); }
+  if (convite) RELE = true;
+  try {
+    await putEv(d); const f = FILA["ev:" + d]; if (f.vai) await f.vai;
+    if (RELE && n === MEXE) { await carregar(() => n === MEXE); if (n === MEXE) { RELE = false; R(); } }
+  } catch (e) { if (n === MEXE) falha(e); }
 }
 async function setN(v) { S.notes[day] = v; try { await putEv(day); } catch (e) { falha(e); } }
 async function pub() {
   const d = day, nt = document.getElementById("nt");
   if (nt) S.notes[d] = nt.value;   // observação digitada vai junto com o Finalizar
   S.pub[d] = !S.pub[d]; R();
-  try { await putEv(d); } catch (e) { S.pub[d] = !S.pub[d]; alert(e.message); R(); }
+  try { await putEv(d); if (tab === "inicio") { diz("Escala finalizada. A equipe foi avisada."); R(); } } catch (e) { S.pub[d] = !S.pub[d]; alert(e.message); R(); }
 }
 async function salvaFunc() { R(); try { await putEv(day); } catch (e) { falha(e); } }
 async function addEv() {
@@ -292,26 +329,32 @@ function autoMes(btn) {
   if (!confirm("Preencher automaticamente as funções vazias de " + l.length + (l.length > 1 ? " datas de " : " data de ") + nomeMes(m) + "? O que você já escolheu não muda.")) return;
   autoEscala(l, btn);
 }
+const motivoSair = d => pedeMotivo("Quer contar o motivo?", "Você sai da escala de " + fmtTxt(d) + " e o líder é avisado na hora.", "Avisar o líder");
 // Membro: "Não vou poder ir"
 async function naoPosso(d) {
-  const motivo = prompt("Você vai sair da escala de " + fmtTxt(d) + " e o líder será avisado na hora.\n\nQuer contar o motivo? (opcional)", "");
+  const motivo = await motivoSair(d);
   if (motivo === null) return;
   try { await call("escala.sair", { date: d, motivo }); await carregar(); alert("Pronto. O líder foi avisado para escolher outra pessoa."); R(); } catch (e) { alert(e.message); }
 }
+// Convites confirmados antes de a escala ser finalizada, guardados neste celular
+const confLoc = () => { try { return JSON.parse(localStorage.getItem("ser_conf")) || {}; } catch (e) { return {}; } };
+const guardaConf = c => { try { localStorage.setItem("ser_conf", JSON.stringify(c)); } catch (e) {} };
 // Convite / confirmação: "Confirmar" ou "Não posso"
 async function responder(d, sim, btn) {
   if (busy) return;
   let motivo = "";
-  if (!sim) { motivo = prompt("Você vai sair da escala de " + fmtTxt(d) + " e o líder será avisado na hora.\n\nQuer contar o motivo? (opcional)", ""); if (motivo === null) return; }
+  if (!sim) { motivo = await motivoSair(d); if (motivo === null) return; }
   busy = true; trava(btn, sim ? "Confirmando..." : "Enviando...");
-  try { await call("escala.responder", { date: d, sim, motivo }); await carregar(); alert(sim ? "Obrigado! Sua participação está confirmada." : "Pronto. O líder foi avisado para escolher outra pessoa."); }
+  try { const l = meusIdx(d).map(i => CARGOS[i][0]); await call("escala.responder", { date: d, sim, motivo });
+    if (sim && !canSee() && !S.pub[d]) guardaConf({ ...confLoc(), [d]: { id: me.id, l } });
+    await carregar(); if (!sim) diz("Pronto. O líder foi avisado para escolher outra pessoa."); else if (tab !== "inicio") alert("Obrigado! Sua participação está confirmada."); }
   catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
   finally { busy = false; R(); }
 }
 // Troca de escala
 async function pedirTroca(d, cargo, btn) {
   if (busy) return;
-  const motivo = prompt("Pedir troca de " + cargo + " em " + fmtTxt(d) + "?\n\nO pedido vai para quem é do mesmo ministério e está livre neste dia. Quando alguém assumir, o líder aprova. Até lá, você continua na escala.\n\nMotivo (opcional):", "");
+  const motivo = await pedeMotivo("Pedir troca de " + cargo + "?", fmtTxt(d) + ". O pedido vai para quem é do mesmo ministério e está livre neste dia. Quando alguém assumir, o líder aprova. Até lá, você continua na escala.", "Pedir troca");
   if (motivo === null) return;
   busy = true; trava(btn, "Enviando...");
   try { const r = await call("troca.pedir", { date: d, cargo, motivo }); await carregar(); alert(r.avisados ? "Pedido enviado para " + r.avisados + (r.avisados > 1 ? " pessoas." : " pessoa.") + " Você recebe um aviso quando a troca for aprovada." : "Pedido registrado, mas ninguém do ministério está livre neste dia. Fale com o líder."); }
@@ -330,7 +373,7 @@ async function assumirTroca(id, btn) {
 async function decidirTroca(id, aprovar, btn) {
   if (busy) return;
   busy = true; trava(btn, "Salvando...");
-  try { await call("troca.decidir", { id, aprovar }); await carregar(); alert(aprovar ? "Troca aprovada. As duas pessoas foram avisadas." : "Troca não aprovada. O pedido volta a ficar aberto para outra pessoa."); }
+  try { await call("troca.decidir", { id, aprovar }); await carregar(); diz(aprovar ? "Troca aprovada. As duas pessoas foram avisadas." : "Troca não aprovada. O pedido volta a ficar aberto para outra pessoa."); }
   catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
   finally { busy = false; R(); }
 }
@@ -340,30 +383,12 @@ async function cancelarTroca(id, btn) {
   try { await call("troca.cancelar", { id }); await carregar(); } catch (e) { alert(e.message); }
   finally { busy = false; R(); }
 }
-// ---------- ser-v20: ausência, treinamento, finalizar o mês e backup ----------
+// ---------- ser-v20: treinamento, finalizar o mês e backup ----------
 async function acao(btn, texto, fn) {   // trava o botão, chama o servidor e atualiza a tela
   if (busy) return;
   busy = true; trava(btn, texto);
   try { await fn(); } catch (e) { alert(e.message); try { await carregar(); } catch (_) {} }
   finally { busy = false; R(); }
-}
-function addAus(btn) {
-  const ini = document.getElementById("ai").value, fim = document.getElementById("af").value;
-  if (!ini || !fim) return alert("Informe o primeiro e o último dia.");
-  if (fim < ini) return alert("O último dia precisa ser depois do primeiro.");
-  return acao(btn, "Salvando...", async () => {
-    const r = await call("ausencia.add", { ini, fim });
-    await carregar();
-    if (!r.escalado.length) return alert("Pronto! De " + dataBr(ini) + " a " + dataBr(fim) + " você não será escalado.");
-    if (!confirm("Ausência marcada. Mas você já está na escala em:\n" + r.escalado.map(fmtTxt).join("\n") + "\n\nQuer sair dessas escalas agora? O líder será avisado para escolher outra pessoa.")) return;
-    for (const d of r.escalado) await call("escala.sair", { date: d, motivo: "Ausência de " + dataBr(ini) + " a " + dataBr(fim) });
-    await carregar();
-    alert("Pronto. O líder foi avisado.");
-  });
-}
-function delAus(id, btn) {
-  if (busy || !confirm("Apagar este período? Depois, marque de novo as datas em que você pode servir.")) return;
-  return acao(btn, "Apagando...", async () => { await call("ausencia.del", { id }); await carregar(); });
 }
 async function setTreino(id, cargo, on) { try { await call("treino.set", { id, cargo, on }); await carregar(); R(); } catch (e) { falha(e); } }
 async function setAcomp(i, v) { const d = day; try { await call("acompanha.set", { date: d, cargo: CARGOS[i][0], id: +v || 0 }); await carregar(); R(); } catch (e) { falha(e); } }
@@ -609,7 +634,7 @@ function pushCard() {
   const n = S.push ? S.push.aparelhos || 0 : 0;
   if (!S.push || !S.push.key) return t(`<p class="muted" style="margin:0">Ainda não disponível: o servidor precisa ser atualizado pelo ADM.</p>`);
   if (!PUSH.ok) return isIOS && !instalado()
-    ? t(`<p style="margin:0 0 6px">No iPhone, as notificações só funcionam com o Ser <b>instalado na Tela de Início</b> (iOS 16.4 ou mais novo).</p><p class="muted" style="margin:0">Abra este site no <b>Safari</b>, toque em <b>Compartilhar</b> e em <b>Adicionar à Tela de Início</b>. Depois abra o Ser pelo ícone novo, entre e volte aqui em Mais.</p>`)
+    ? t(`<p style="margin:0 0 6px">No iPhone, as notificações só funcionam com o Ser <b>instalado na Tela de Início</b> (iOS 16.4 ou mais novo).</p><p class="muted" style="margin:0">Abra este site no <b>Safari</b>, toque em <b>Compartilhar</b> e em <b>Adicionar à Tela de Início</b>. Depois abra o Ser pelo ícone novo, entre e volte aqui.</p>`)
     : t(`<p class="muted" style="margin:0">Este navegador não recebe notificações${isIOS ? " (atualize o iPhone para o iOS 16.4 ou mais novo)" : ". Use o Chrome no Android ou no computador"}. Os avisos continuam chegando por e-mail.</p>`);
   if (!PUSH.pronto) return t(`<p class="muted" style="margin:0">Verificando...</p>`);
   if (permissao() === "denied") return t(`<p style="margin:0 0 6px"><b>Bloqueadas neste aparelho.</b> Para liberar:</p><p class="muted" style="margin:0">${isIOS ? "Abra <b>Ajustes</b> &gt; <b>Notificações</b> &gt; <b>Ser</b> e ligue <b>Permitir Notificações</b>. Depois volte aqui e toque em Ativar." : /android/i.test(navigator.userAgent) ? "Toque e segure o ícone do Ser &gt; <b>Informações do app</b> &gt; <b>Notificações</b> e ligue. Se usa pelo Chrome: toque no ícone ao lado do endereço &gt; <b>Permissões</b> &gt; <b>Notificações</b> &gt; <b>Permitir</b>." : "Clique no ícone ao lado do endereço do site &gt; <b>Notificações</b> &gt; <b>Permitir</b> e recarregue a página."}</p>`);
@@ -621,12 +646,13 @@ function pushCard() {
 const ABAS = ["inicio", "avisos", "escala", "datas", "arquivos", "reunioes", "mais"];   // a notificação pode abrir direto numa delas
 (() => {   // aberto por uma notificação: vai direto para a aba certa
   const a = new URLSearchParams(location.search).get("aba");
-  if (ABAS.includes(a)) { tab = a; try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  if (ABAS.includes(a) && a !== "inicio") { tab = a; try { history.pushState({ n: 1, t: a }, ""); } catch (e) {} }
 })();
 if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
   const a = e.data && e.data.aba;
   if (!ABAS.includes(a) || !me) return;
-  tab = a; R(); window.scrollTo(0, 0);
+  go(a);
   carregar().then(R).catch(() => {});
 });
 document.addEventListener("visibilitychange", () => {
@@ -650,7 +676,7 @@ document.addEventListener("visibilitychange", () => {
     R();
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-  if (me) pushChecar().then(() => { if (tab === "inicio" || tab === "mais") R(); }).catch(() => {});
+  if (me) pushChecar().then(() => { if (tab === "inicio" || tab === "notif") R(); }).catch(() => {});
 })();
 
 // ---------- ser-v25: tira de uma vez, de hoje em diante, quem ficou numa função que saiu da escala ----------
