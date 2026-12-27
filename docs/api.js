@@ -681,3 +681,37 @@ async function tiraFora(btn) {
     try { await carregar(); } catch (_) {}
   } finally { busy = false; R(); }
 }
+
+// ---------- ser-v28: uma pessoa só na foto e vídeo em todas as datas, de hoje em diante ----------
+async function juntaTudo(btn) {
+  if (busy) return;
+  busy = true; trava(btn, "Conferindo...");
+  const ver = t => trava([...document.querySelectorAll("button")].find(x => /juntaTudo/.test(x.getAttribute("onclick") || "")), t);
+  const plano = () => comDois().map(d => { const x = duplaFV(d); return { d, l: x.l.map(m => m.id).join(), fica: x.fica, sai: x.l.filter(m => m !== x.fica) }; });
+  let n = 0, total = 0;
+  try {
+    const visto = JSON.stringify(plano().map(p => [p.d, p.l, (p.fica || {}).id]));
+    await carregar();   // parte sempre do que está no servidor agora
+    const l = plano(); total = l.length;
+    if (JSON.stringify(l.map(p => [p.d, p.l, (p.fica || {}).id])) !== visto) { alert("A escala mudou enquanto esta tela estava aberta. Confira de novo quem fica em cada data."); return; }
+    if (!total) return;
+    const saem = l.filter(p => p.sai.length);
+    if (!confirm("Deixar 1 pessoa na foto e vídeo em " + total + (total > 1 ? " datas" : " data") + "?" + (saem.length ? "\n\n" + saem.map(p => fmtTxt(p.d) + ": fica " + p.fica.name + ", sai " + p.sai.map(m => m.name).join(", ")).join("\n") + "\n\nQuem sai não recebe aviso." : ""))) return;
+    ver("Salvando uma cópia antes...");
+    const bk = await call("backup.agora"), erros = [];
+    for (const p of l) {
+      ver("Mudando " + (n + 1) + " de " + total + "...");
+      try {
+        separaFV(p.d, false, p.fica ? p.fica.id : -1);
+        await enfileira("ev:" + p.d, () => call("event.put", evBody(p.d))); n++;
+      } catch (e) { if (e.net || e.status === 401) throw e; erros.push(fmtTxt(p.d) + ": " + e.message); continue; }   // uma data com problema não impede as outras
+      for (const t of S.trocas.filter(t => t.date === p.d && FVS.includes(t.cargo) && p.sai.some(m => m.id === t.de))) await call("troca.cancelar", { id: t.id }).catch(e => { if (e.net) throw e; });
+    }
+    if (!erros.length) fvOk();
+    await carregar();
+    alert((n ? "Pronto: " + n + (n > 1 ? " datas ficaram" : " data ficou") + " com 1 pessoa na foto e vídeo." : "") + (erros.length ? "\n\nNão deu nestas datas:\n" + erros.join("\n") + "\n\n" : " ") + "Os dados de antes ficaram guardados no Drive: " + bk.nome + ".");
+  } catch (e) {
+    alert(e.message + (n ? " Já mudou " + n + " de " + total + " datas. Toque de novo para terminar." : " Nada foi mudado na escala."));
+    try { await carregar(); } catch (_) {}
+  } finally { busy = false; R(); }
+}

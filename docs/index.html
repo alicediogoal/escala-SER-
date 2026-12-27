@@ -466,6 +466,23 @@ function delEv(d){S.extra=S.extra.filter(e=>e.date!==d);save();R()}
 const comFora=()=>Object.keys(S.scale).filter(d=>d>=hojeL()&&Object.entries(S.scale[d]).some(([i,id])=>id&&!naEscala(CARGOS[i][0]))).sort();
 function cardFora(){const l=isAdm()?comFora():[];return l.length?`<div class="card" style="border-color:var(--au)"><b>${FORA.join(" e ")} ainda aparece em ${l.length} ${l.length>1?"datas":"data"}</b><p class="muted" style="margin:4px 0 10px">São pessoas escaladas antes de a função sair do app. As outras funções não mudam.</p><button class="btn gold block" onclick="tiraFora(this)">Tirar de todas as escalas</button></div>`:""}
 function tiraFora(){comFora().forEach(d=>Object.keys(S.scale[d]).forEach(i=>{if(!naEscala(CARGOS[i][0]))delete S.scale[d][i]}));save();R()}
+// ser-v28: deixa todas as datas de hoje em diante com uma pessoa só na foto e vídeo; depois, "2 pessoas" só onde o líder marcar
+const comDois=()=>S.fv?days.filter(d=>!semCulto(d)&&separado(d)):[];
+const fvVisto=()=>{try{return localStorage.getItem("ser_fv1")==="1"}catch(e){return false}};
+const fvOk=()=>{try{localStorage.setItem("ser_fv1","1")}catch(e){}};
+const fvSel={};   // data: quem fica
+function duplaFV(d){const sc=S.scale[d]||{},l=[...new Set(FVS.map(c=>sc[cargoI(c)]).filter(Boolean))].map(id=>S.members.find(m=>m.id===id)).filter(Boolean),os2=m=>sabeF(m,FV)&&!emTreino(m.id,FV);
+  return{l,os2,fica:l.find(m=>m.id===fvSel[d])||l.find(os2)||l[0]}}   // sugestão: quem sabe fazer os dois
+function cardFV(){
+  const ds=isAdm()&&!fvVisto()?comDois():[];if(!ds.length)return"";
+  const esco=ds.filter(d=>duplaFV(d).l.length>1),um=ds.filter(d=>{const x=duplaFV(d);return x.l.length===1&&!x.os2(x.l[0])});
+  return `<div class="card" id="fvtodas" style="border-color:var(--au)"><b>${ds.length} ${ds.length>1?"datas ainda têm":"data ainda tem"} duas vagas, Fotografia e Vídeo</b><p class="muted" style="margin:4px 0 10px">Deixe uma pessoa só em todas. Depois, toque em 2 pessoas nos dias em que precisar.</p>`
+    +(esco.length?`<b>Quem fica com foto e vídeo?</b><p class="muted" style="margin:2px 0 6px">A outra pessoa sai da escala do dia e não recebe aviso.</p>`:"")
+    +esco.map(d=>{const x=duplaFV(d);return `<div role="group" aria-label="${fmt(d)}" style="margin:0 0 12px"><span>${fmt(d)}${S.pub[d]?` <span class="tag" style="background:var(--okbg);color:var(--tx)">Finalizada</span>`:""}</span><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${x.l.map(m=>{const on=m===x.fica;return `<button class="sf${on?" on":""}" aria-pressed="${on}" onclick="fvSel['${d}']=${m.id};R()">${on?"✓ ":""}${esc(m.name)}${x.os2(m)?"":" · não faz os dois"}</button>`}).join("")}</div></div>`}).join("")
+    +um.map(d=>`<p class="muted" style="margin:0 0 8px">${fmt(d)}: ${esc(duplaFV(d).l[0].name)} não tem as duas funções marcadas em Sabe fazer. Continua no dia até você trocar.</p>`).join("")
+    +`<button class="btn gold block" onclick="juntaTudo(this)">Deixar 1 pessoa em todas</button><button class="btn ghost block" style="margin-top:8px" onclick="fvOk();R()">Não mudar e esconder</button></div>`;
+}
+function juntaTudo(){comDois().forEach(d=>separaFV(d,false,(duplaFV(d).fica||{}).id||-1));fvOk();save();R()}
 // ser-v26: quem marcou disponibilidade no dia, quem não marcou e quem não pode (para quem escala)
 const dispEm=(id,d)=>(S.avail[id]||[]).includes(d);
 const recusouEm=(id,d)=>!dispEm(id,d)&&(S.recusas||[]).some(x=>x.membro===id&&x.date===d&&x.tipo!=="troca");
@@ -504,7 +521,7 @@ function vEscala(){
   let h=`<h2>Escala</h2>`;
   if(liderArea())h+=`<p class="muted" style="margin:-6px 0 10px">Você é ${ROLES[me.role]}: escolhe as pessoas de ${areaTxt()}. Finalizar a escala é com o ADM ou o líder.</p>`;
   if(esc_){const n=openSlots();h+=n?`<div class="card" style="border-color:var(--er)"><b>${n} vagas abertas</b> nas próximas datas, sem ninguém disponível. Veja cada dia abaixo.</div>`:""}
-  h+=cardFora();if(canSee())h+=painelConf();
+  h+=cardFora()+cardFV();if(canSee())h+=painelConf();
   h+=trocasAbertas();if(canSee())h+=`<button class="btn gold block" style="margin-bottom:12px" onclick="abrirMes()">Escala do mês inteiro</button>`;h+=chips();if(adm)h+=evForm();if(esc_)h+=autoForm();
   if(semCulto(day))return h+`<div class="card muted"><b>Sem culto neste dia.</b> Ninguém precisa marcar disponibilidade.</div>`+(adm?funcForm():"");
   if(!esc_&&me.role!=="pastor"&&!S.pub[day])return h+`<div class="card muted">A escala deste dia ainda não foi finalizada pelo líder.</div>`;
@@ -538,13 +555,13 @@ function fvForm(){
   return `<div class="sw" id="fvd" role="group" aria-label="Foto e vídeo neste dia"><b>Foto e vídeo neste dia</b><div style="display:flex;gap:8px;margin:8px 0"><button class="chip ${um?"on":""}" style="flex:1" aria-pressed="${um}" onclick="setFV(false)">1 pessoa</button><button class="chip ${dois?"on":""}" style="flex:1" aria-pressed="${dois}" onclick="setFV(true)">2 pessoas</button></div><p class="muted" style="margin:0">${um?"A mesma pessoa faz a foto e o vídeo.":dois?"Uma pessoa na foto e outra no vídeo.":l.some(c=>FVS.includes(c))?"Hoje só está marcada a função "+l.find(c=>FVS.includes(c))+".":"Foto e vídeo estão desmarcados neste dia."}</p></div>`;
 }
 // muda o dia e leva junto quem já estava escolhido; false = o líder desistiu
-function separaFV(d,sep){
+function separaFV(d,sep,fica){   // fica = quem já foi escolhido para ficar com os dois (sem perguntar de novo)
   const iF=cargoI("Fotografia"),iV=cargoI("Vídeo"),iJ=cargoI(FV),sc=S.scale[d]=S.scale[d]||{},st=(S.status=S.status||{})[d]=S.status[d]||{};
   const nm=id=>(S.members.find(m=>m.id===id)||{}).name||"?",vai=(a,b)=>{if(sc[a]){sc[b]=sc[a];if(st[a])st[b]=st[a];else delete st[b]}delete sc[a];delete st[a]};
-  if(!sep&&sc[iF]&&sc[iV]&&sc[iF]!==sc[iV]&&!confirm(`${nm(sc[iF])} fica com foto e vídeo, e ${nm(sc[iV])} sai da escala deste dia. Continuar?`))return false;
+  if(!sep&&!fica&&sc[iF]&&sc[iV]&&sc[iF]!==sc[iV]&&!confirm(`${nm(sc[iF])} fica com foto e vídeo, e ${nm(sc[iV])} sai da escala deste dia. Continuar?`))return false;
   const outras=semCulto(d)?doDia(d).map(i=>CARGOS[i][0]):precisa(d).map(i=>CARGOS[i][0]);
   const l=outras.filter(c=>c!==FV&&!FVS.includes(c)).concat(sep?FVS:[FV]);
-  if(sep)vai(iJ,iF);else{vai(sc[iF]?iF:iV,iJ);[iF,iV].forEach(i=>{delete sc[i];delete st[i]})}
+  if(sep)vai(iJ,iF);else{vai(sc[iF]&&!(fica&&sc[iV]===fica)?iF:iV,iJ);[iF,iV].forEach(i=>{delete sc[i];delete st[i]})}
   S.funcs[d]=l.join(",");
   if(!sep&&precisa(d).length===doDia(d).length)S.funcs[d]="";
   return true;
@@ -608,7 +625,7 @@ function vMes(){
   const m=mesDe(day),l=datasMes(m),cultos=l.filter(d=>!semCulto(d)),adm=canEdit(),nm=nomeMes(m);
   const vagas=cultos.reduce((n,d)=>n+vagasDe(d).length,0),por={};
   cultos.forEach(d=>new Set(Object.values(S.scale[d]||{})).forEach(id=>{por[id]=(por[id]||0)+1}));
-  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('escala')">‹ Voltar para o dia</button><h2>Escala do mês</h2>`+mesBar(m,"setMesV",false)+cardFora();
+  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('escala')">‹ Voltar para o dia</button><h2>Escala do mês</h2>`+mesBar(m,"setMesV",false)+cardFora()+cardFV();
   if(canEsc())h+=`<div class="sw"><b>Montar ${nm}</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias ${liderArea()?"de "+areaTxt():"de todos os cultos"} de uma vez, dividindo as vezes entre a equipe. O que você já escolheu não muda e nada é finalizado sozinho.</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora o convite para confirmar.</label></div><button class="btn gold block" onclick="autoMes(this)">Montar o mês</button></div>`;
   h+=`<p style="margin:0 0 10px"><b>${cultos.length}</b> ${cultos.length===1?"culto":"cultos"} · <b>${cultos.filter(d=>S.pub[d]).length}</b> finalizados · ${vagas?`<b style="color:var(--er)">${vagas} ${vagas>1?"vagas abertas":"vaga aberta"}</b>`:"nenhuma vaga aberta"}</p>`;
   h+=l.map((d,k)=>{
