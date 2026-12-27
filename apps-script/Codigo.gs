@@ -90,6 +90,7 @@ function route_(r) {
     case "event.del": return locked_(() => eventDel_(me, r));
     case "member.role": return locked_(() => memberRole_(me, r));
     case "member.min": return locked_(() => memberMin_(me, r));
+    case "member.sabe": return locked_(() => memberSabe_(me, r));
     case "me.update": return locked_(() => meUpdate_(me, r));
     case "meeting.add": return locked_(() => meetingAdd_(me, r));
     case "suggestion.add": return locked_(() => suggestionAdd_(me, r));
@@ -139,7 +140,11 @@ function kindOf_(n) { return /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(n) ? "Vídeos
 const validDate_ = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
 const validEmail_ = e => /^\S+@\S+\.\S+$/.test(String(e || "").trim());
 const ativos_ = mem => mem.filter(m => m.funcao !== "inativo");
-const minsDe_ = m => String(m.ministerios || "").split(",");
+const minsDe_ = m => String(m.ministerios || "").split(",").filter(x => x.indexOf("f:") !== 0);
+// ser-v27: funções que o ADM marcou que a pessoa sabe fazer. Ficam junto dos ministérios ("follow,f:Projeção"), sem coluna nova. Nada marcado = todas do ministério
+const sabeDe_ = m => String(m.ministerios || "").split(",").filter(x => x.indexOf("f:") === 0).map(x => x.slice(2)).filter(c => CARGOS[c]);
+const sabe_ = (m, c) => { const l = sabeDe_(m).filter(x => CARGOS[x] === CARGOS[c]); return !l.length || (c === FV ? FVS.every(x => l.includes(x)) : l.includes(c)); };   // "Foto e Vídeo" pede as duas
+const serve_ = (m, c) => minsDe_(m).includes(CARGOS[c]) && sabe_(m, c);
 const geral_ = m => ["admin", "lider"].includes(m.funcao);                      // ADM e líder geral: mexem em tudo
 const areaDe_ = m => geral_(m) ? Object.keys(CARGOS) : (AREAS[m.funcao] || []);  // funções que a pessoa pode escalar
 const podeCargo_ = (m, c) => areaDe_(m).includes(c);
@@ -422,8 +427,8 @@ function notifs_(me, mem, eventos, scale, av) {
   proximasDatas_(2, eventos).forEach(d => {
     const abertas = cargosDo_(eventos.find(e => e.data === d) || { data: d }, scale).filter(c => {
       if (scale.some(x => x.data === d && x.cargo === c)) return false;
-      return !mem.some(m => minsDe_(m).includes(CARGOS[c]) && !emTreino_(m.id, c, treinos) && av.some(a => a.membro === m.id && a.data === d));
-    }).filter(c => seeVagas || meus.includes(CARGOS[c]) || podeCargo_(me, c));
+      return !mem.some(m => serve_(m, c) && !emTreino_(m.id, c, treinos) && av.some(a => a.membro === m.id && a.data === d));
+    }).filter(c => seeVagas || serve_(me, c) || podeCargo_(me, c));
     if (!abertas.length || (!seeVagas && ausente_(me.id, d, aus))) return;
     const euDisp = av.some(a => a.membro === me.id && a.data === d);
     out.push({ id: "vaga:" + d + ":" + abertas.join("+"), k: "vaga:" + d + (d <= amanha ? ":urgente" : ":aviso"), type: "vaga", level: "alerta", date: d, act: (!seeVagas && !euDisp) ? "disp" : "",
@@ -595,12 +600,12 @@ function avisosRegistro_(me) {   // ADM e líder: quem recebeu e quem viu
 // ---------- Estado completo (uma chamada só) ----------
 function state_(me) {
   const see = me.funcao !== "member", today = today_(), adm = ["admin", "lider"].includes(me.funcao);
-  const todos = rows_("Membros"), mem = adm ? todos : ativos_(todos), scale = rows_("Escala"), av = rows_("Disponibilidade"), mins = me.ministerios.split(",");
+  const todos = rows_("Membros"), mem = adm ? todos : ativos_(todos), scale = rows_("Escala"), av = rows_("Disponibilidade"), mins = minsDe_(me);
   const evAll = rows_("Eventos");
   const nome = id => (todos.find(m => m.id === id) || {}).nome || "";
-  const mins_ = m => m.ministerios.split(",").filter(Boolean);
-  const full = m => ({ id: m.id, name: m.nome, role: m.funcao, ministries: mins_(m), phone: m.telefone, email: m.email, birth: m.nascimento });
-  const basic = m => ({ id: m.id, name: m.nome, role: m.funcao, ministries: mins_(m) });
+  const mins_ = m => minsDe_(m).filter(Boolean);
+  const full = m => ({ id: m.id, name: m.nome, role: m.funcao, ministries: mins_(m), sabe: sabeDe_(m), phone: m.telefone, email: m.email, birth: m.nascimento });
+  const basic = m => ({ id: m.id, name: m.nome, role: m.funcao, ministries: mins_(m), sabe: see ? sabeDe_(m) : undefined });
   return {
     me: full(me),
     token: me._exp && me._exp - Date.now() < 15 * 864e5 ? token_(me.id) : undefined,   // renova o login sozinho
@@ -741,7 +746,16 @@ function memberMin_(me, r) {
   need_(me, ["admin", "lider"]);
   const alvo = rows_("Membros").find(x => x.id === Number(r.id)), m = (r.ministries || []).filter(x => minOn_(x) || (MINS.includes(x) && alvo && minsDe_(alvo).includes(x)));
   if (!m.length) fail_("Informe ao menos um ministério", 400);
-  write_("Membros", rows_("Membros").map(x => x.id === Number(r.id) ? Object.assign(x, { ministerios: m.join(",") }) : x));
+  const fs = alvo ? sabeDe_(alvo).filter(c => m.includes(CARGOS[c])).map(c => "f:" + c) : [];   // mudar o ministério não apaga o que a pessoa sabe fazer
+  write_("Membros", rows_("Membros").map(x => x.id === Number(r.id) ? Object.assign(x, { ministerios: m.concat(fs).join(",") }) : x));
+  return true;
+}
+function memberSabe_(me, r) {   // só o ADM
+  need_(me, ["admin"]);
+  const mem = rows_("Membros"), alvo = mem.find(x => x.id === Number(r.id));
+  if (!alvo) fail_("Pessoa não encontrada", 404);
+  const mins = minsDe_(alvo), fs = [...new Set(r.funcoes || [])].filter(c => CARGOS[c] && c !== FV && mins.includes(CARGOS[c]));
+  write_("Membros", mem.map(x => x.id === alvo.id ? Object.assign(x, { ministerios: mins.concat(fs.map(c => "f:" + c)).join(",") }) : x));
   return true;
 }
 function meUpdate_(me, r) {   // o membro NÃO altera os próprios ministérios
@@ -820,9 +834,9 @@ function escalaAuto_(me, r) {
     if (!precisa.length) return;               // sem culto
     const usados = new Set(sc.concat(novos, acomp).filter(s => s.data === d).map(s => s.membro));
     const livres = precisa.filter(c => podeCargo_(me, c) && !sc.concat(novos).some(s => s.data === d && s.cargo === c));
-    const cand = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && !emTreino_(m.id, c, tre) && av.some(a => a.membro === m.id && a.data === d));
+    const cand = c => mem.filter(m => serve_(m, c) && !usados.has(m.id) && !emTreino_(m.id, c, tre) && av.some(a => a.membro === m.id && a.data === d));
     // sem ninguém disponível: sugere alguém do ministério (menos quem já recusou esta data); a pessoa confirma pelo app
-    const sugest = c => mem.filter(m => minsDe_(m).includes(CARGOS[c]) && !usados.has(m.id) && !emTreino_(m.id, c, tre) && !ausente_(m.id, d, aus) && !recusou.some(x => x.membro === m.id && x.data === d));
+    const sugest = c => mem.filter(m => serve_(m, c) && !usados.has(m.id) && !emTreino_(m.id, c, tre) && !ausente_(m.id, d, aus) && !recusou.some(x => x.membro === m.id && x.data === d));
     livres.sort((a, b) => cand(a).length - cand(b).length);   // a função mais difícil de preencher primeiro
     const feitos = [], faltou = [];
     livres.sort((a, b) => (cand(a).length ? 0 : 1) - (cand(b).length ? 0 : 1));   // primeiro quem marcou disponibilidade; sugestões por último
@@ -898,7 +912,7 @@ function escalaResponder_(me, r) {
 
 // ---------- Troca de escala: quem está escalado pede, alguém do ministério assume, o líder aprova ----------
 function podeAssumir_(me, t, scale) {
-  return me.funcao !== "inativo" && me.id !== t.de && minsDe_(me).includes(CARGOS[t.cargo]) && !ausente_(me.id, t.data) && !emTreino_(me.id, t.cargo) && !scale.some(s => s.data === t.data && s.membro === me.id);
+  return me.funcao !== "inativo" && me.id !== t.de && serve_(me, t.cargo) && !ausente_(me.id, t.data) && !emTreino_(me.id, t.cargo) && !scale.some(s => s.data === t.data && s.membro === me.id);
 }
 function trocaPedir_(me, r) {
   const d = r.date, c = r.cargo, all = rows_("Escala");

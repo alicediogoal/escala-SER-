@@ -97,6 +97,13 @@ input[type=checkbox]{accent-color:#0E7C74}
 .barra{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:8;background:#0B4A4F;color:#fff;border-top:2px solid var(--au);padding:10px 14px;display:flex;gap:10px;align-items:center;font-size:14px}
 .barra span{flex:1}
 .day[disabled]{opacity:.6}
+.fd{display:flex;align-items:center;gap:12px;margin:0 0 14px}.fd .hd{font-size:18px;font-weight:600}
+.dt{flex:none;width:52px;height:54px;border-radius:12px;background:var(--pr);color:#fff;display:grid;place-content:center;text-align:center;font:500 12px/1.15 Inter,sans-serif}.dt b{font:600 22px/1 Outfit,Inter,sans-serif;color:var(--au)}
+.fz.eu{border-color:var(--ok)}
+/* ser-v27: o que a pessoa sabe fazer */
+.sb{flex:0 0 100%;min-width:0}.sb>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.sb b{font-weight:500}
+.sf{min-height:40px;padding:7px 13px;border:1px solid var(--bd);border-radius:999px;background:var(--sf);color:var(--mu);font:500 14px Inter,sans-serif;cursor:pointer}
+.sf.on{background:var(--au);border-color:var(--au);color:#06302F}
 /* ser-v26: disponibilidade e painel de escolha */
 .av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:600 13px Outfit,Inter,sans-serif;background:var(--ic);color:var(--mu)}
 .av.ok{background:var(--au);color:#06302F}.av.no{background:var(--erbg);color:var(--er)}
@@ -169,7 +176,12 @@ const liderArea=()=>!!(me&&AREAS[me.role]&&AREAS[me.role].some(naEscala));
 const podeCargo=c=>canEdit()||(liderArea()&&AREAS[me.role].includes(c));   // c = nome da função
 const podeI=i=>podeCargo(CARGOS[i][0]);
 const canEsc=()=>canEdit()||liderArea();
-const eligible=(i,d)=>S.members.filter(x=>x.role!=="inativo"&&x.min.includes(CARGOS[i][1])&&!emTreino(x.id,CARGOS[i][0])&&(S.avail[x.id]||[]).includes(d));
+// ser-v27: o ADM marca o que cada um sabe fazer (x.sabe). Nada marcado = todas as funções do ministério; "Foto e Vídeo" pede as duas
+const sabeF=(x,c)=>{const k=c=>(CARGOS.find(y=>y[0]===c)||[])[1],l=(x.sabe||[]).filter(f=>k(f)===k(c));return !l.length||(c===FV?FVS.every(f=>l.includes(f)):l.includes(c))};
+const serveF=(x,i)=>x.min.includes(CARGOS[i][1])&&sabeF(x,CARGOS[i][0]);
+const fsDe=x=>{const l=CARGOS.filter(([c,k])=>c!==FV&&naEscala(c)&&x.min.includes(k));return l.filter(([,k])=>l.filter(y=>y[1]===k).length>1).map(([c])=>c)};   // só ministério com mais de uma função
+const sabeTxt=x=>(x.sabe||[]).filter(c=>fsDe(x).includes(c)).join(", ");
+const eligible=(i,d)=>S.members.filter(x=>x.role!=="inativo"&&serveF(x,i)&&!emTreino(x.id,CARGOS[i][0])&&(S.avail[x.id]||[]).includes(d));
 // ser-v20: período de ausência e treinamento (S.v20 = o servidor já tem as novidades)
 const ausente=(id,d)=>(S.ausencias||[]).some(a=>a.membro===id&&a.ini<=d&&d<=a.fim);
 const emTreino=(id,c)=>(S.treinos||[]).some(t=>t.membro===id&&(t.cargo===c||(c===FV&&FVS.includes(t.cargo))));
@@ -209,6 +221,12 @@ ${err?`<p style="color:var(--er)">${err}</p>`:""}
 function doReg(){const n=rn.value.trim(),m=[...document.querySelectorAll(".rm:checked")].map(x=>x.value);if(!n||!m.length){err="Informe seu nome e ao menos um ministério.";return R()}if(!rb.value||rb.value>hojeL()||rb.value<"1900-01-01"){err="Informe uma data de nascimento válida.";return R()}if(!/^\S+@\S+\.\S+$/.test(re.value.trim())){err="Informe um e-mail válido.";return R()}if(!rc.checked){err="Para usar o Ser, aceite receber as mensagens no WhatsApp.";return R()}const u={id:S.nid++,name:n,phone:reg,birth:rb.value,email:re.value.trim(),role:"member",min:m,optin:true};S.members.push(u);save();me=u;try{localStorage.setItem("ser_me",u.id)}catch(e){}reg="";err="";tab="inicio";R()}
 function setRole(id,r){const m=S.members.find(x=>x.id===id);if(m){m.role=r;save();R()}}
 function minEd(m){return `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">${MINS_ON.map(([k,v])=>`<label class="muted" style="display:flex;gap:5px;align-items:center"><input type="checkbox" style="width:20px;height:20px;min-height:0;margin:0" ${m.min.includes(k)?"checked":""} onchange="setMin(${m.id},'${k}',this.checked)">${v}</label>`).join("")}</div>`}
+function sabeEd(m){
+  const l=fsDe(m);if(!m.sabe||m.role==="inativo"||!l.length)return"";
+  if(!isAdm())return sabeTxt(m)?`<div class="sb muted">Sabe fazer: ${sabeTxt(m)}</div>`:"";
+  return `<div class="sb"><span class="muted">Sabe fazer${sabeTxt(m)?"":": <b>nada marcado, aparece em todas</b>"}</span><div>${l.map(c=>{const on=m.sabe.includes(c);return `<button class="sf${on?" on":""}" aria-pressed="${on}" onclick="setSabe(${m.id},'${c}',${!on})">${on?"✓ ":""}${c}</button>`}).join("")}</div></div>`;
+}
+function setSabe(id,c,on){const m=S.members.find(x=>x.id===id);m.sabe=(m.sabe||[]).filter(x=>x!==c).concat(on?[c]:[]);save();R()}
 function setMin(id,k,on){const m=S.members.find(x=>x.id===id);if(!m)return;const s=new Set(m.min);on?s.add(k):s.delete(k);if(![...s].some(minOn)){alert("A pessoa precisa ter ao menos um ministério.");return R()}m.min=[...s];save();R()}
 function vPerfil(){return `<h2>Meu perfil</h2><div class="sw"><label for="pn">Nome</label><input id="pn" value="${esc(me.name)}" autocomplete="name">
 <label for="pb">Data de nascimento</label><input id="pb" type="date" value="${esc(me.birth||"")}">
@@ -236,8 +254,8 @@ const ICO={"inicio":'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path
 const ico=(n,t=22)=>`<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]||""}</svg>`;
 function shell(){
   const tabs=[["inicio","Início"],["escala","Escala"],["datas","Datas"],["arquivos","Arquivos"],["mais","Mais"]];
-  const v={registro:vRegistro,avisos:vAvisos,inicio:vInicio,escala:vEscala,mes:vMes,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,mais:vMais}[tab]();
-  const nl=naoLidas().length,aba={mes:"escala",reunioes:"mais",registro:"mais"}[tab]||tab;
+  const v={registro:vRegistro,avisos:vAvisos,inicio:vInicio,escala:vEscala,mes:vMes,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,finais:vFinais,mais:vMais}[tab]();
+  const nl=naoLidas().length,aba={mes:"escala",reunioes:"mais",finais:"mais",registro:"mais"}[tab]||tab;
   return `<header><div class="who"><img class="emb" src="logo.svg" alt="" width="42" height="42"><h1>Ser</h1><button class="bell" onclick="go('avisos')" aria-label="Avisos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" ${nl?"":"hidden"}>${nl}</span></button></div></header>
   <main>${v}</main>
   <nav>${tabs.map(([k,l])=>`<button class="${aba===k?"on":""}"${aba===k?` aria-current="page"`:""} onclick="go('${k}')">${ico(k,24)}${l}</button>`).join("")}</nav>`;
@@ -454,19 +472,19 @@ const recusouEm=(id,d)=>!dispEm(id,d)&&(S.recusas||[]).some(x=>x.membro===id&&x.
 const sitDisp=(id,d)=>ausente(id,d)?"ausente":dispEm(id,d)?"":recusouEm(id,d)?"avisou que não pode":"não marcou";
 let dispAb=true;
 function cardDisp(d){
-  const mins=new Set(precisa(d).filter(podeI).map(i=>CARGOS[i][1]).filter(minOn)),sc=S.scale[d]||{};
-  const l=S.members.filter(m=>m.role!=="inativo"&&m.min.some(k=>mins.has(k))).sort((a,b)=>a.name.localeCompare(b.name));if(!l.length)return"";
+  const ix=precisa(d).filter(i=>podeI(i)&&naEscala(CARGOS[i][0])),sc=S.scale[d]||{};
+  const l=S.members.filter(m=>m.role!=="inativo"&&(ix.some(i=>serveF(m,i))||ix.some(i=>sc[i]===m.id))).sort((a,b)=>a.name.localeCompare(b.name));if(!l.length)return"";
   const s=l.map(m=>[m,sitDisp(m.id,d)]),cg=id=>Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");
   const G=[["ok","Marcaram disponibilidade",x=>!x],["","Não marcaram",x=>x==="não marcou"],["no","Não vão poder",x=>x&&x!=="não marcou"]].map(([k,t,f])=>[k,t,s.filter(([,x])=>f(x))]);
   return `<details class="card" id="dispd"${dispAb?" open":""} ontoggle="dispAb=this.open"><summary class="ck"><span style="flex:1"><b class="hd" style="font-weight:600">Quem está disponível</b><br><span class="muted">${G[0][2].length} de ${l.length} marcaram este dia</span></span>${ico("seta")}</summary>`
-    +G.filter(g=>g[2].length).map(([k,t,g])=>`<div class="gt ${k}">${t}<span>${g.length}</span></div><div class="gd">${g.map(([m,x])=>`<div>${avat(m.name,k)}<span class="nm">${esc(m.name)}${cg(m.id)||k==="no"?`<br><span class="muted">${esc([k==="no"?cap(x):"",cg(m.id)].filter(Boolean).join(" · "))}</span>`:""}</span></div>`).join("")}</div>`).join("")+`</details>`;
+    +G.filter(g=>g[2].length).map(([k,t,g])=>`<div class="gt ${k}">${t}<span>${g.length}</span></div><div class="gd">${g.map(([m,x])=>`<div>${avat(m.name,k)}<span class="nm">${esc(m.name)}${cg(m.id)||k==="no"||sabeTxt(m)?`<br><span class="muted">${esc([k==="no"?cap(x):"",cg(m.id)||(k!=="no"&&sabeTxt(m)?"Sabe: "+sabeTxt(m):"")].filter(Boolean).join(" · "))}</span>`:""}</span></div>`).join("")}</div>`).join("")+`</details>`;
 }
 const avat=(n,k)=>{const p=n.trim().split(/\s+/);return `<span class="av ${k||""}" aria-hidden="true">${esc((p[0][0]+(p.length>1?p[p.length-1][0]:"")).toUpperCase())}</span>`};
 // painel para escolher quem serve em cada função
 function pessoasDe(i){
-  const [c,mn]=CARGOS[i],sc=S.scale[day]||{},cur=S.members.find(x=>x.id===sc[i]),o={ok:[],"":[],no:[]};
+  const [c]=CARGOS[i],sc=S.scale[day]||{},cur=S.members.find(x=>x.id===sc[i]),o={ok:[],"":[],no:[]};
   if(!naEscala(c))return{c,cur,o:cur?{ok:[],"":[[cur,""]],no:[]}:o};   // função fora da escala: só dá para manter ou tirar quem já estava
-  S.members.filter(x=>x===cur||(x.role!=="inativo"&&x.min.includes(mn))).sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>{
+  S.members.filter(x=>x===cur||(x.role!=="inativo"&&serveF(x,i))).sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>{
     const s=sitDisp(x.id,day),tr=emTreino(x.id,c);
     if(x!==cur&&(s==="ausente"||tr))o.no.push([x,s==="ausente"?"Ausente neste dia":"Em treinamento nesta função",1]);else o[!s?"ok":s==="não marcou"?"":"no"].push([x,s?cap(s)+(x===cur?"":" · recebe convite"):""])});
   return{c,cur,o};
@@ -691,6 +709,17 @@ async function addF(el){for(const f of [...el.files]){const id=S.nid++;let off=f
 async function dl(id){const f=S.files.find(x=>x.id===id);try{const b=await idbGet(id);if(!b)throw 0;const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}catch(e){alert("Não foi possível baixar este arquivo aqui. No app instalado, o download funciona.")}}
 function toHol(id){const f=S.files.find(x=>x.id===id);if(f){f.hol="fila";save();R()}}
 
+// ---- escalas finalizadas (ser-v27): todo mundo vê as próximas datas já finalizadas e gera a imagem do mês ----
+let finMes="";
+function vFinais(){
+  const l=days.filter(d=>S.pub[d]&&!semCulto(d)),ms=[...new Set(l.map(mesDe))];
+  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('mais')">‹ Voltar</button><h2>Escalas finalizadas</h2>`;
+  if(!l.length)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div>`;
+  if(!ms.includes(finMes))finMes=ms[0];
+  h+=`<div class="chips">${ms.map(m=>`<button class="chip ${m===finMes?"on":""}" onclick="finMes='${m}';R()">${nomeMes(m)}</button>`).join("")}</div><button class="btn gold block" style="margin-bottom:14px" onclick="imagemMes('${finMes}',this)">Gerar imagem do mês</button>`;
+  return h+l.filter(d=>mesDe(d)===finMes).map(d=>{const dt=new Date(d+"T12:00:00"),t=evTitle(d),sc=S.scale[d]||{},eu=meusIdx(d).length||meuTreino(d).length;
+    return `<div class="card fz${eu?" eu":""}"><div class="fd"><span class="dt"><b>${dt.getDate()}</b>${NM[dt.getMonth()].slice(0,3)}</span><span style="flex:1;min-width:0"><b class="hd">${cap(dt.toLocaleDateString("pt-BR",{weekday:"long"}))}</b>${t?`<br><span class="muted">${esc(t)}</span>`:""}</span>${eu?`<span class="tag">Você serve</span>`:""}</div><div class="eq">${precisa(d).map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]);return `<div><span class="ico">${ico(c,21)}</span><span class="nm"><b style="font-weight:600">${m?esc(m.name):"Vaga aberta"}</b><br><span class="muted">${c}</span>${linhaAcomp(d,c)}</span></div>`}).join("")}</div>${S.notes[d]?`<p class="muted" style="margin:12px 0 0;overflow-wrap:anywhere">Observação: ${esc(S.notes[d])}</p>`:""}</div>`}).join("");
+}
 function vReunioes(){
   const adm=canSee();
   const list=S.meets.filter(m=>adm||m.min==="geral"||me.min.includes(m.min)).sort((a,b)=>a.date<b.date?-1:1);
@@ -707,11 +736,11 @@ function addM(){const t=mt.value.trim(),d=md.value;if(!t||!d)return alert("Preen
 
 function vMais(){
   const adm=canSee();
-  let h=cardNovaVersao()+cardInstalar(false)+`<p style="margin:0 0 12px"><b>${esc(me.name)}</b><br><span class="muted">${ROLES[me.role]}</span></p><button class="day" style="margin-bottom:14px" onclick="go('reunioes')"><span style="display:flex;gap:12px;align-items:center"><span class="ico">${ico("reunioes")}</span><b>Reuniões</b></span>${ico("seta")}</button>`+pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+backupCard()+partView()+(canEsc()?ckEditor():"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
+  let h=cardNovaVersao()+cardInstalar(false)+`<p style="margin:0 0 12px"><b>${esc(me.name)}</b><br><span class="muted">${ROLES[me.role]}</span></p><button class="day" style="margin-bottom:14px" onclick="go('reunioes')"><span style="display:flex;gap:12px;align-items:center"><span class="ico">${ico("reunioes")}</span><b>Reuniões</b></span>${ico("seta")}</button><button class="day" style="margin:-6px 0 14px" onclick="go('finais')"><span style="display:flex;gap:12px;align-items:center"><span class="ico">${ico("escala")}</span><span><b>Escalas finalizadas</b><br><span class="muted">Datas e imagem do mês</span></span></span>${ico("seta")}</button>`+pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+backupCard()+partView()+(canEsc()?ckEditor():"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
   <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`;
   if(adm){
     h+=`<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`);
-    h+=niver()+(canEdit()?cardConvite():"")+`<h3>Equipe</h3>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row"><span>${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${minTxt(m.min)}</span>`}${treinoEd(m)}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="flex:0 0 42%;width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).filter(([k])=>m.role===k||!AREAS[k]||AREAS[k].some(naEscala)).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}</div>`).join("")+`</div>`;
+    h+=niver()+(canEdit()?cardConvite():"")+`<h3>Equipe</h3>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>${S.members.some(m=>m.sabe)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Sabe fazer</b>, toque nas funções que a pessoa sabe exercer. Na escala, ela só aparece nessas.</p>`:""}`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row" style="flex-wrap:wrap"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${minTxt(m.min)}</span>`}${treinoEd(m)}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="flex:0 0 42%;width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).filter(([k])=>m.role===k||!AREAS[k]||AREAS[k].some(naEscala)).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}${sabeEd(m)}</div>`).join("")+`</div>`;
   }
   return h+`<button class="btn ghost block" onclick="logout()">Sair</button>`;
 }
