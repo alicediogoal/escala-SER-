@@ -52,9 +52,6 @@ label{font-size:14px;font-weight:500}
 .day.on{background:var(--okbg);border-color:var(--ok)}
 .day b{font-weight:600}
 .tag{display:inline-block;background:var(--au);color:#06302F;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600}
-nav{position:fixed;left:0;right:0;bottom:0;background:var(--sf);display:flex;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));z-index:5;border-top:1px solid var(--bd)}
-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:var(--mu);font:500 12px Inter,sans-serif;padding:7px 2px 5px;min-height:52px;cursor:pointer}
-nav button.on{color:var(--tx);font-weight:700}
 .sw{background:var(--sf);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
 :focus-visible{outline:3px solid var(--au);outline-offset:2px}
 .lg{min-height:100vh;display:flex;flex-direction:column}
@@ -78,12 +75,11 @@ header .who{justify-content:flex-start;gap:12px}
 .eq>div{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .eq span.nm{min-width:0;line-height:1.25;overflow-wrap:anywhere}
 .ico{flex:none;width:40px;height:40px;border-radius:12px;background:var(--ic);display:grid;place-items:center}
-.ico svg,nav svg,.fn svg{flex:none;display:block}
+.ico svg,.fn svg{flex:none;display:block}
 summary.ck{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;min-height:44px}
 summary.ck::-webkit-details-marker{display:none}
 summary.ck svg{flex:none;transition:transform .15s}details[open]>summary.ck svg{transform:rotate(90deg)}
 @media (prefers-reduced-motion:reduce){summary.ck svg{transition:none}}
-.bell{margin-left:auto;position:relative;background:transparent;border:0;color:#fff;min-width:44px;min-height:44px;padding:8px;cursor:pointer}
 .badge{position:absolute;top:2px;right:0;background:#DC2626;color:#fff;border-radius:999px;font:700 11px Inter,sans-serif;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 5px}
 .badge[hidden]{display:none}
 .aviso{background:var(--sf);border:1px solid var(--bd);border-left:4px solid var(--au);border-radius:12px;padding:12px 14px;margin:0 0 10px}
@@ -94,7 +90,7 @@ summary.ck svg{flex:none;transition:transform .15s}details[open]>summary.ck svg{
 .sw .acts{display:flex;gap:8px;flex-wrap:wrap}
 input[type=checkbox]{accent-color:#0E7C74}
 .acts2{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
-.barra{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:8;background:#0B4A4F;color:#fff;border-top:2px solid var(--au);padding:10px 14px;display:flex;gap:10px;align-items:center;font-size:14px}
+.barra{position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:8;background:#0B4A4F;color:#fff;border-top:2px solid var(--au);padding:10px 14px;display:flex;gap:10px;align-items:center;font-size:14px}
 .barra span{flex:1}
 .day[disabled]{opacity:.6}
 .fd{display:flex;align-items:center;gap:12px;margin:0 0 14px}.fd .hd{font-size:18px;font-weight:600}
@@ -123,6 +119,33 @@ input[type=checkbox]{accent-color:#0E7C74}
 .pl{overflow-y:auto;margin:0 -6px 8px;padding:0 6px}
 .pp{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 10px;margin:0 0 4px;border:1px solid transparent;border-radius:12px;background:none;color:var(--tx);font:500 16px Inter,sans-serif;text-align:left;cursor:pointer}
 .pp .nm{flex:1}.pp .muted{font-weight:400}.pp.on{background:var(--okbg);border-color:var(--ok)}.pp[disabled]{opacity:.65;cursor:default}
+/* ser-v29: tela inicial com uma pendência por vez, quatro botões grandes e o resto em Mais */
+main.ini{padding-top:0;padding-bottom:40px}
+.ini .top1{margin:0 -16px 16px;padding:14px 20px 24px;border-radius:0 0 30px 30px}
+.marca{display:flex;align-items:center;gap:12px;margin:0 0 24px}.marca h1{margin:0;font-size:27px;font-weight:600;letter-spacing:-.5px}
+.ini .top1 h2{font-size:clamp(30px,9vw,40px);line-height:1.08;letter-spacing:-.7px;margin:6px 0 12px;text-wrap:balance}
+.ini .top1 .fn{font-size:18px}
+.ini .top1 .btn{flex:1;min-height:54px;font-size:17px;border-radius:14px}
+.ini .conf{display:flex;justify-content:center;align-items:center;gap:10px;min-height:54px;margin:20px 0 0;border-radius:14px;background:rgba(255,255,255,.08);color:var(--au);font:600 17px Outfit,Inter,sans-serif}
+#passo .fn{display:flex;gap:10px;font:600 16px/1.3 Outfit,Inter,sans-serif;color:var(--mu)}#passo .btn{flex:1 1 130px}
+.feito{display:flex;gap:10px;align-items:center;background:var(--okbg);border-radius:14px;padding:12px 14px;margin:0 0 16px;font-weight:500}
+.quatro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.quatro button{position:relative;display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:132px;padding:14px;background:var(--sf);border:1px solid var(--bd);border-radius:18px;color:var(--tx);cursor:pointer}
+.quatro b{font:600 clamp(16px,4.7vw,19px)/1.2 Outfit,Inter,sans-serif;margin-top:12px}.quatro small,.lin small{font:400 14px/1.35 Inter,sans-serif;color:var(--mu)}
+.quatro .ico,.lin .ico{width:46px;height:46px;border-radius:13px}
+.quatro .badge{top:14px;right:14px;min-width:28px;height:28px;line-height:28px;font-size:15px;background:#B91C1C}
+.lin{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;margin:0 0 10px;text-align:left;background:var(--sf);border:1px solid var(--bd);border-radius:16px;color:var(--tx);font:600 17px/1.3 Outfit,Inter,sans-serif;cursor:pointer}
+.lin .nm{flex:1}.lin small{display:block}.lin>svg{flex:none}
+.cab{position:sticky;top:env(safe-area-inset-top,0px);z-index:4;background:var(--bg)}.cab div{max-width:640px;margin:0 auto;padding:6px 8px 0}
+.cab button{display:flex;align-items:center;gap:4px;min-height:48px;padding:0 14px 0 6px;border:0;background:none;color:var(--tx);font:600 17px Outfit,Inter,sans-serif;cursor:pointer}.cab svg{transform:rotate(180deg)}
+.cab+main{padding-top:4px;padding-bottom:40px}.cab+main>h2:first-child{font-size:28px;line-height:1.15;font-weight:600;letter-spacing:-.4px}
+.dd{background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:12px;margin:0 0 10px}.dd p{margin:0 0 10px;font:600 17px/1.3 Outfit,Inter,sans-serif}
+.dd.sim{background:var(--okbg);border-color:var(--ok)}.dd.nao{background:var(--erbg);border-color:var(--er)}
+.dois{display:flex;gap:10px}.dois button{flex:1;min-height:46px;border:1px solid var(--bd);border-radius:12px;background:var(--sf);color:var(--tx);font:600 16px Outfit,Inter,sans-serif;cursor:pointer}
+.dd.sim .s{background:var(--ok);border-color:var(--ok);color:#042F24}.dd.nao .n{background:#B91C1C;border-color:#B91C1C;color:#fff}
+#mot{border:0;padding:20px 16px calc(16px + env(safe-area-inset-bottom,0px));margin:auto auto 0;width:100%;max-width:640px;border-radius:22px 22px 0 0;background:var(--sf);color:var(--tx)}#mot::backdrop{background:rgba(6,48,47,.55)}
+#mot h2{margin:0 0 6px;font-size:22px;line-height:1.2}
+@media (min-width:640px){.ini .top1{margin-top:16px;border-radius:30px}#mot{margin:auto;border-radius:22px}}
 </style>
 </head>
 <body>
@@ -244,6 +267,9 @@ const ICO={"inicio":'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path
 "mais":'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 "reunioes":'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
 "seta":'<path d="m9 18 6-6-6-6"/>',
+"avisos":'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+"ok":'<path d="M20 6 9 17l-5-5"/>',"perfil":'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',"fala":'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+"chave":'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/>',"copia":'<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/>',"lista":'<path d="m3 6 1.5 1.5L7 5"/><path d="m3 13 1.5 1.5L7 12"/><path d="M11 6h10"/><path d="M11 13h10"/><path d="M11 20h10"/><path d="M4 20h1"/>',"sair":'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
 "Projeção":'<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
 "Fotografia":'<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
 "Vídeo":'<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
@@ -252,15 +278,45 @@ const ICO={"inicio":'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path
 "Técnico de Som":'<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
 "Técnico de Iluminação":'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>'};
 const ico=(n,t=22)=>`<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]||""}</svg>`;
-function shell(){
-  const tabs=[["inicio","Início"],["escala","Escala"],["datas","Datas"],["arquivos","Arquivos"],["mais","Mais"]];
-  const v={registro:vRegistro,avisos:vAvisos,inicio:vInicio,escala:vEscala,mes:vMes,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,finais:vFinais,mais:vMais}[tab]();
-  const nl=naoLidas().length,aba={mes:"escala",reunioes:"mais",finais:"mais",registro:"mais"}[tab]||tab;
-  return `<header><div class="who"><img class="emb" src="logo.svg" alt="" width="42" height="42"><h1>Ser</h1><button class="bell" onclick="go('avisos')" aria-label="Avisos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="badge" id="badge" ${nl?"":"hidden"}>${nl}</span></button></div></header>
-  <main>${v}</main>
-  <nav>${tabs.map(([k,l])=>`<button class="${aba===k?"on":""}"${aba===k?` aria-current="page"`:""} onclick="go('${k}')">${ico(k,24)}${l}</button>`).join("")}</nav>`;
+// ser-v29: sem barra embaixo. O Início tem quatro botões grandes; cada tela tem "voltar" no alto, e o botão voltar do celular também funciona
+const PAI={mes:"escala",reunioes:"mais",perfil:"mais",sugestao:"mais",conf:"adm",evento:"adm",check:"adm",equipe:"adm",niver:"adm",convite:"adm",sugs:"adm",registro:"adm",backup:"adm"};
+const NOMES={inicio:"Início",avisos:"Avisos",minha:"Minha escala",mais:"Mais",adm:"Administração",escala:"Escala"};
+const SO_VE=["adm","mes","conf","equipe","niver","sugs"];   // telas de quem lidera
+let volta={};   // de onde a pessoa abriu telas que ficam em dois lugares (Participação)
+const MAIS2=["finais","notif","partic"];
+const paiDe=t=>PAI[t]||volta[t]||(MAIS2.includes(t)?"mais":"inicio");
+const titulo2=h=>h.replace(/^<h3[^>]*>(.*?)<\/h3>/,"<h2>$1</h2>");
+function telaDe(t){
+  if(t==="escala"&&!canSee())t="minha";                  // o voluntário vê só os dias dele
+  if(SO_VE.includes(t)&&!canSee())t="inicio";
+  return t;
 }
-function go(t){tab=t;R();window.scrollTo(0,0)}
+function shell(){
+  tab=telaDe(tab);
+  const v={registro:vRegistro,avisos:vAvisos,inicio:vInicio,minha:vMinha,escala:vEscala,mes:vMes,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,finais:vFinais,mais:vMais,adm:vAdm,partic:partView,perfil:vPerfil,sugestao:vSugestao,notif:()=>`<h2>Notificações</h2>`+pushCard(),conf:()=>`<h2>Confirmações</h2>`+(painelConf()||`<div class="card muted">Ainda não há ninguém escalado nos próximos cultos.</div>`),evento:()=>`<h2>Eventos atípicos</h2>`+(canEdit()?evForm():""),check:()=>canEsc()?ckEditor():"",equipe:vEquipe,niver,convite:()=>canEdit()?cardConvite():"",sugs:vSugs,backup:backupCard}[tab]();
+  if(tab==="inicio")return `<main class="ini">${v}</main>`;
+  const p=paiDe(tab);
+  return `<div class="cab"><div><button onclick="go('${p}')">${ico("seta",24)}${NOMES[p]}</button></div></div><main>${titulo2(v)}</main>`;
+}
+// histórico do navegador: n = quantas telas acima do Início
+const nivel=()=>(history.state&&history.state.n)||0;
+function go(t,de){
+  if(de)volta[t]=de;
+  t=telaDe(t);
+  if(t!==tab){FEITO="";try{
+    const n=nivel(),de=(history.state||{}).de;
+    if(t==="inicio"){if(n)history.go(-n)}
+    else if(n>1&&de===t)history.back();                                               // voltou para a tela de onde veio
+    else if(n&&paiDe(tab)===t)history.replaceState({n,t,de},"");
+    else history.pushState({n:n+1,t,de:tab},"");
+  }catch(e){}}
+  tab=t;R();window.scrollTo(0,0);
+}
+window.addEventListener("popstate",e=>{
+  document.querySelectorAll("dialog[open]").forEach(d=>d.close());
+  if(!me)return;const t=(e.state&&e.state.t)||"inicio";if(t===tab)return;tab=t;FEITO="";R();window.scrollTo(0,0);
+});
+const lin=(i,t,s,acao)=>`<button class="lin" onclick="${acao}"><span class="ico">${ico(i,23)}</span><span class="nm">${t}${s?`<small>${s}</small>`:""}</span>${ico("seta",20)}</button>`;
 function pushCard(){return""}
 function pushConvite(){return""}
 // ---- avisos dentro do app: escala e falta de pessoas ----
@@ -273,7 +329,8 @@ function marcaLidos(ids){
   const ks=(S.notifs||[]).filter(n=>novos.includes(n.id)&&n.k).map(n=>n.k);
   if(ks.length&&typeof call==="function"&&token)call("avisos.lidos",{ks}).catch(()=>{});
 }
-function atualizaBadge(){const b=document.getElementById("badge");if(!b)return;const n=naoLidas().length;b.textContent=n;b.hidden=!n}
+const txtNovos=n=>n?n>1?n+" novos":"1 novo":"Nenhum novo";
+function atualizaBadge(){const b=document.getElementById("badge");if(!b)return;const n=naoLidas().length;b.textContent=n;b.hidden=!n;const s=document.getElementById("nnovos");if(s)s.textContent=txtNovos(n)}
 function cardAviso(n,lido){
   const acao=n.act==="confirmar"?`<button class="btn sm ok" onclick="responder('${n.date}',true,this)">Confirmar</button><button class="btn sm ghost" onclick="responder('${n.date}',false,this)">Não posso</button>`
     :n.act==="assumir"?`<button class="btn sm gold" onclick="assumirTroca(${+n.tid},this)">Eu assumo</button>`
@@ -288,7 +345,7 @@ function cardAviso(n,lido){
 }
 // ---- registro de avisos (ADM e líder) ----
 let REG=null;
-async function abrirRegistro(){tab="registro";REG=null;R();window.scrollTo(0,0);try{REG=await call("avisos.registro")}catch(e){REG={erro:e.message}}R()}
+async function abrirRegistro(){REG=null;go("registro");try{REG=await call("avisos.registro")}catch(e){REG={erro:e.message}}R()}
 function hm(t){const m=String(t||"").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/);return m?m[3]+"/"+m[2]+" "+m[4]:(t||"-")}
 function vRegistro(){
   if(!canEdit())return`<h2>Registro de avisos</h2><div class="card muted">Só ADM e líder.</div>`;
@@ -301,7 +358,7 @@ function vRegistro(){
   <h3>Por pessoa</h3><div class="card">`+REG.pessoas.map(p=>`<div class="row" style="align-items:flex-start"><span><b>${esc(p.nome)}</b><br><span class="muted">Último aviso: ${hm(p.ultimo)}</span></span><span style="text-align:right;font-size:13px">${p.aparelhos?`<span style="color:var(--ok);font-weight:600">${p.aparelhos} ${p.aparelhos>1?"celulares":"celular"} com notificação</span>`:`<span class="muted">notificação não ativada</span>`}<br>${p.pushs||0} no celular · ${p.enviados} e-mails<br>${p.vistos} vistos no app${p.falhas?`<br><span style="color:var(--er)">${p.falhas} falhas</span>`:""}</span></div>`).join("")+`</div>
   <h3>Últimos avisos</h3>`+(REG.recentes.length?`<div class="card">`+REG.recentes.map(x=>`<div class="row" style="align-items:flex-start"><span><b>${esc(x.nome)}</b> · ${esc(x.titulo||x.tipo)}<br><span class="muted">${hm(x.criado)} · ${esc(st(x.email))}</span>${ps(x.push)}</span><span class="tag" style="${x.visto?"":"background:var(--bd);color:var(--tx)"}">${x.visto?"Visto "+hm(x.visto):"Não visto"}</span></div>`).join("")+`</div>`:`<div class="card muted">Nenhum aviso registrado ainda.</div>`);
 }
-function irEscala(d){day=d;go("escala")}
+function irEscala(d){day=d;opAb[d]=true;go("escala")}
 function irDatas(d){mesSel=mesDe(d);go("datas")}
 // ---- escala: agenda, compartilhar, "não vou poder ir" ----
 const meusCargos=d=>precisa(d).concat(CARGOS.map((c,i)=>i)).filter((i,k,a)=>a.indexOf(i)===k).filter(i=>(S.scale[d]||{})[i]===me.id).map(i=>CARGOS[i][0]);
@@ -313,7 +370,7 @@ function botoesEscala(d,noTopo){   // noTopo: confirmar e recusar já estão no 
   let h=`<div class="acts2">`;
   if(falta&&!noTopo)h+=`<button class="btn sm ok" onclick="responder('${d}',true,this)">${conv?"Confirmar":"Confirmar presença"}</button>`;
   if((eu.length||tr.length)&&futuro&&!conv)h+=`<button class="btn sm gold" onclick="agenda('${d}')">Adicionar à agenda</button>`;
-  h+=`${S.pub[d]?`<button class="btn sm ghost" onclick="imagemDia('${d}',this)">Imagem para o WhatsApp</button>`:""}<button class="btn sm ghost" onclick="compartilhar('${d}')">Compartilhar escala</button>`;
+  h+=`${S.pub[d]?`<button class="btn sm ghost" onclick="imagemDia('${d}',this)">Imagem para o WhatsApp</button>`:""}${S.pub[d]||canSee()?`<button class="btn sm ghost" onclick="compartilhar('${d}')">Compartilhar escala</button>`:""}`;
   if(eu.length&&futuro&&!conv)eu.filter(c=>!trocas.some(t=>t.cargo===c)).forEach(c=>{h+=`<button class="btn sm ghost" onclick="pedirTroca('${d}','${esc(c)}',this)">Pedir troca${eu.length>1?" ("+esc(c)+")":""}</button>`});
   if((eu.length||tr.length)&&futuro&&!noTopo)h+=`<button class="btn sm ghost" onclick="${conv?`responder('${d}',false,this)`:`naoPosso('${d}')`}">${conv?"Não posso":"Não vou poder ir"}</button>`;
   h+=`</div>`;
@@ -326,16 +383,18 @@ const meusIdx=d=>Object.keys(S.scale[d]||{}).filter(i=>(S.scale[d]||{})[i]===me.
 const stDe=(d,i)=>((S.status||{})[d]||{})[i]||"";
 const ST={ok:["Confirmado","var(--okbg)"],pendente:["A confirmar","#FDE68A;--tx:#06302F"],"":["Sem resposta","var(--bd)"]};
 function tagSt(d,i){const t=ST[stDe(d,i)]||ST[""];return `<span class="tag" style="background:${t[1]};color:var(--tx);font-weight:500">${t[0]}</span>`}
-function painelConf(){
-  const l=days.filter(d=>!semCulto(d)&&Object.keys(S.scale[d]||{}).length).slice(0,6);
+function trocasAprovar(){
   const aguard=(S.trocas||[]).filter(t=>t.status==="aguardando"&&podeCargo(t.cargo));
   let h="";
   if(aguard.length)h+=`<div class="card" style="border-color:var(--au)"><b>Trocas para aprovar</b>`+aguard.map(t=>`<div class="row" style="align-items:flex-start"><span>${fmt(t.date)}<br><span class="muted">${esc(t.paraName)} quer assumir ${esc(t.cargo)} no lugar de ${esc(t.deName)}${t.motivo?" · Motivo: "+esc(t.motivo):""}</span></span><span style="display:flex;flex-direction:column;gap:6px"><button class="btn sm ok" onclick="decidirTroca(${+t.id},true,this)">Aprovar</button><button class="btn sm ghost" onclick="decidirTroca(${+t.id},false,this)">Não aprovar</button></span></div>`).join("")+`</div>`;
-  if(!l.length)return h;
-  return h+`<details class="sw" id="painel"><summary><b>Painel de confirmações</b></summary><p class="muted" style="margin:8px 0">Quem confirmou, quem foi sugerido e ainda não respondeu e quem recusou, nos próximos cultos. Toque numa data para abrir.</p>`+l.map(d=>{
+  return h;
+}
+function painelConf(){
+  const l=days.filter(d=>!semCulto(d)&&Object.keys(S.scale[d]||{}).length).slice(0,6);if(!l.length)return"";
+  return `<div id="painel"><p class="muted" style="margin:0 0 12px">Quem confirmou, quem foi sugerido e ainda não respondeu e quem recusou, nos próximos cultos. Toque numa data para abrir.</p>`+l.map(d=>{
     const ix=Object.keys(S.scale[d]),c={ok:0,pendente:0,"":0};ix.forEach(i=>{c[stDe(d,i)]=(c[stDe(d,i)]||0)+1});
     const rc=(S.recusas||[]).filter(x=>x.date===d).length;
-    return `<button class="day" onclick="setDay('${d}')"><span>${fmt(d)}${S.pub[d]?"":" · rascunho"}</span><span style="font-size:13px;text-align:right">✓ ${c.ok} confirmado${c.ok===1?"":"s"}${c.pendente?`<br>${c.pendente} a confirmar`:""}${c[""]?`<br>${c[""]} sem resposta`:""}${rc?`<br><span style="color:var(--er)">${rc} recusou</span>`:""}</span></button>`}).join("")+`</details>`;
+    return `<button class="day" onclick="irEscala('${d}')"><span>${fmt(d)}${S.pub[d]?"":" · rascunho"}</span><span style="font-size:13px;text-align:right">✓ ${c.ok} confirmado${c.ok===1?"":"s"}${c.pendente?`<br>${c.pendente} a confirmar`:""}${c[""]?`<br>${c[""]} sem resposta`:""}${rc?`<br><span style="color:var(--er)">${rc} recusou</span>`:""}</span></button>`}).join("")+`</div>`;
 }
 function recusasDia(d){
   const l=(S.recusas||[]).filter(x=>x.date===d);if(!l.length)return"";
@@ -401,6 +460,14 @@ function abrirIcs(ics,nome){
   }
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
+function pedeMotivo(tit,txt,bt){   // devolve o motivo, ou null se a pessoa fechar
+  return new Promise(ok=>{
+    let d=document.getElementById("mot");if(d)d.remove();d=document.createElement("dialog");d.id="mot";d.setAttribute("aria-labelledby","mott");let v=null;
+    d.innerHTML=`<h2 id="mott">${esc(tit)}</h2><p class="muted" style="margin:0 0 12px">${esc(txt)}</p><label for="motx">Motivo (opcional)</label><textarea id="motx" rows="3" maxlength="300"></textarea><button class="btn gold block" id="motok">${esc(bt)}</button><button class="btn ghost block" id="motno" style="margin-top:8px">Fechar</button>`;
+    document.body.append(d);d.querySelector("#motok").onclick=()=>{v=d.querySelector("#motx").value.trim();d.close()};d.querySelector("#motno").onclick=()=>d.close();
+    d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>{d.remove();ok(v)};d.showModal();
+  });
+}
 function compartilhar(d){const t=textoEscala(d);if(navigator.share)navigator.share({text:t}).catch(()=>{});else window.open(wa("",t),"_blank")}
 // barra de escolha no rodapé (some ao tocar)
 let BARRA=[];
@@ -408,12 +475,11 @@ function barra(txt,opcoes){fechaBarra();BARRA=opcoes;document.body.insertAdjacen
 function usaBarra(i){const o=BARRA[i];fechaBarra();if(o)o[1]()}
 function fechaBarra(){const b=document.getElementById("barra");if(b)b.remove()}
 function dispensar(id){marcaLidos([id]);R()}
-function avisosTopo(semDia){const rep=x=>semDia&&x.date===semDia&&(x.act==="confirmar"||(x.type==="escala"&&x.act!=="assumir"&&x.act!=="aprovar")),nl=naoLidas().filter(x=>!rep(x)),acao=(S.notifs||[]).filter(x=>!rep(x)&&["confirmar","assumir","aprovar"].includes(x.act)&&!nl.includes(x)),n=acao.concat(nl);if(!n.length)return"";return n.slice(0,Math.max(3,acao.length)).map(x=>cardAviso(x,false)).join("")+(n.length>Math.max(3,acao.length)?`<button class="btn ghost block" style="margin-bottom:14px" onclick="go('avisos')">Ver todos os avisos (${n.length})</button>`:"")}
 function vAvisos(){
   const l=S.notifs||[],v=vistosGet();
   const h=`<h2>Avisos</h2>`+(l.length?l.map(n=>cardAviso(n,v.includes(n.id))).join(""):`<div class="card muted">Nenhum aviso por enquanto. Quando você for escalado, ou faltar gente para a próxima data, aparece aqui.</div>`);
   marcaLidos(l.map(n=>n.id));
-  return h;
+  return h+lin("avisos","Notificações no celular","Ativar, testar ou desativar","go('notif','avisos')");
 }
 // ---- datas separadas por mês ----
 let mesSel="";
@@ -435,30 +501,84 @@ function chips(){
 }
 function setDay(d){day=d;R()}
 function frase(){return `<div style="width:40px;height:3px;background:var(--au);margin:30px auto 14px"></div><p class="hd" style="text-align:center;margin:0 12px;font-size:17px;font-weight:600">Servir é a nossa forma de parecer com Jesus.</p><p class="muted" style="text-align:center;margin:4px 0 0">Lucas 22:27</p>`}
-// dia em destaque no Início: o próximo em que a pessoa serve; se não houver, a próxima escala finalizada
-const meuDia=()=>days.find(d=>S.pub[d]&&!semCulto(d)&&(meusIdx(d).length||meuTreino(d).length));
-function faltam(d){const n=Math.round((new Date(d+"T12:00:00")-new Date(hojeL()+"T12:00:00"))/864e5);return n<=0?"hoje":n===1?"amanhã":"em "+n+" dias"}
+// ser-v29: no topo fica sempre a próxima escala da pessoa, também depois de confirmar; embaixo, quatro botões grandes
+let FEITO="";   // recado curto depois de um toque
+const diz=t=>{if(tab==="inicio")FEITO=t;else alert(t)};
+const difDias=d=>Math.round((new Date(d+"T12:00:00")-new Date(hojeL()+"T12:00:00"))/864e5);
+const semana=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long"}).replace("-feira","");
+const extenso=d=>new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{day:"numeric",month:"long"});
+const masc=d=>[0,6].includes(new Date(d+"T12:00:00").getDay());
+// "no domingo", "na quarta", "amanhã", "no dia 10 de janeiro"
+const quando=d=>{const n=difDias(d);return n<=0?"hoje":n===1?"amanhã":n<=7?(masc(d)?"no ":"na ")+semana(d):"no dia "+extenso(d)};
+const linhaDia=(i,t,d)=>`<div class="fn">${ico(i,24)}<span>${t}${d?` · ${extenso(d)}${evTitle(d)?" · "+esc(evTitle(d)):""}`:""}</span></div>`;
+const meusTxt=d=>meusCargos(d).join(" e ");
+const falta1=d=>meusIdx(d).length&&!semCulto(d)&&(meusIdx(d).some(i=>stDe(d,i)==="pendente")||(S.pub[d]&&meusIdx(d).some(i=>stDe(d,i)!=="ok")));   // dia que espera a resposta da pessoa
+const naMinha=d=>!semCulto(d)&&((S.pub[d]&&(meusIdx(d).length||meuTreino(d).length))||meusIdx(d).some(i=>["pendente","ok"].includes(stDe(d,i))));   // dias que aparecem em Minha escala
+const PERTO=14;   // quem lidera só é chamado para os cultos das próximas duas semanas
+// o próximo passo de quem lidera: troca para aprovar, vaga aberta ou escala pronta para finalizar
+function passoLider(){
+  const t=(S.trocas||[]).find(x=>x.status==="aguardando"&&podeCargo(x.cargo));
+  if(t)return{t:`${esc(t.paraName.split(" ")[0])} pode ir no lugar de ${esc(t.deName.split(" ")[0])}?`,l:linhaDia(t.cargo,esc(t.cargo),t.date),obs:t.motivo?"Motivo da troca: "+t.motivo:"",
+    b:`<button class="btn gold" onclick="decidirTroca(${+t.id},true,this)">Aprovar a troca</button><button class="btn ghost" onclick="decidirTroca(${+t.id},false,this)">Não aprovar</button>`};
+  if(canEsc())for(const d of days.filter(d=>difDias(d)<=PERTO&&!semCulto(d))){
+    const v=vagasDe(d).filter(podeI);
+    if(v.length)return{t:`${v.length>1?`Faltam ${v.length} pessoas`:"Falta 1 pessoa"} ${quando(d)}`,l:linhaDia("reunioes",v.map(i=>CARGOS[i][0]).join(" · ")),b:`<button class="btn gold" onclick="escolherJa('${d}')">Escolher quem vai servir</button>`};
+    if(canEdit()&&!S.pub[d]&&!vagasDe(d).length)return{t:`Equipe completa ${quando(d)}`,l:linhaDia("avisos","Falta só avisar a equipe"),b:`<button class="btn gold" onclick="finalizarJa('${d}')">Finalizar e avisar todos</button>`};
+  }
+  return null;
+}
+function escolherJa(d){day=d;const v=vagasDe(d).filter(podeI);if(v.length)abrePick(v[0])}
+function finalizarJa(d){day=d;if(!S.pub[d])pub()}
+const obsTopo=o=>o?`<p class="obs">${esc(o)}</p>`:"";
+function topo(d,p){   // d = próximo dia da pessoa; p = próximo passo de quem lidera
+  const nome=esc(me.name.trim().split(/\s+/)[0]),sec=(s,h,r)=>`<p>${nome}, ${s}</p><h2>${h}</h2>${r}`;
+  if(d){
+    const ix=meusIdx(d),tr=meuTreino(d),t=evTitle(d);
+    return sec(difDias(d)<=1?"sua próxima escala é "+quando(d):"sua próxima escala",`${cap(semana(d))}, ${extenso(d)}`,(t?`<p style="margin:0 0 8px;font-size:18px">${esc(t)}</p>`:"")
+      +ix.map(i=>linhaDia(CARGOS[i][0],CARGOS[i][0])).join("")+tr.map(c=>linhaDia(c,esc(c)+", em treinamento")).join("")+obsTopo(S.notes[d]&&"Observação do líder: "+S.notes[d])
+      +(falta1(d)?`<div class="acts"><button class="btn gold" onclick="responder('${d}',true,this)">Confirmar</button><button class="btn ghost" onclick="responder('${d}',false,this)">Não posso</button></div>`:ix.length?`<p class="conf">${ico("ok",22)}Presença confirmada</p>${S.pub[d]?"":`<p style="margin:0;font-size:16px">Avisamos quando a escala ficar pronta.</p>`}`:""));
+  }
+  if(p)return sec("a escala precisa de você",p.t,p.l+obsTopo(p.obs)+`<div class="acts">${p.b}</div>`);
+  return sec("tudo em dia","Você não está na escala por enquanto",linhaDia("ok","Avisamos quando você for escalado"));
+}
+// mês que a pessoa ainda não marcou (o atual, se ainda tiver 3 cultos ou mais, ou o próximo)
+function mesSemMarcar(){
+  const l=m=>days.filter(d=>mesDe(d)===m&&!semCulto(d)),[a,b]=listaMeses();
+  return [a,b].find((m,k)=>m&&l(m).length>=(k?1:3)&&!l(m).some(estDia))||"";
+}
 function vInicio(){
-  const meu=meuDia(),k=meu||days.find(d=>S.pub[d]&&!semCulto(d)&&Object.keys(S.scale[d]||{}).length),nome=esc(me.name.trim().split(/\s+/)[0]);
-  const extra=cardNovaVersao()+cardInstalar(true)+pushConvite();
-  if(!k)return `<section class="top1"><p>Oi, ${nome}</p><h2 style="font-size:32px">Ainda não há escala finalizada</h2><p class="obs">Quando o líder finalizar, ela aparece aqui.</p><div class="acts"><button class="btn gold" onclick="go('datas')">Informar minha disponibilidade</button></div></section>`+extra+avisosTopo()+proxReuniao()+frase();
-  const t=evTitle(k),dt=new Date(k+"T12:00:00"),sem=cap(dt.toLocaleDateString("pt-BR",{weekday:"long"}).replace("-feira","")),dia=dt.toLocaleDateString("pt-BR",{day:"numeric",month:"long"});
-  const sc=S.scale[k],ix=meusIdx(k),tr=meuTreino(k),st=ix.map(i=>stDe(k,i)),conf=ix.length&&st.every(x=>x==="ok"),conv=st.includes("pendente");
-  let h=`<section class="top1"><p>${meu?`${nome}, você ${ix.length?"serve":"acompanha"} ${faltam(k)}`:`Oi, ${nome}. Próxima escala, ${faltam(k)}`}</p><h2>${sem}, ${t?esc(t):dt.getDate()}</h2><p style="margin-bottom:10px">${dia}</p>`
-    +ix.map(i=>`<div class="fn">${ico(CARGOS[i][0],25)}<span>${CARGOS[i][0]}</span></div>`).join("")+tr.map(c=>`<div class="fn">${ico(c,25)}<span>${esc(c)}, em treinamento</span></div>`).join("")
-    +(meu?"":`<p>Você não está nesta escala.</p>`)+(S.notes[k]?`<p class="obs">Observação do líder: ${esc(S.notes[k])}</p>`:"");
-  if(conf)h+=`<p class="obs" style="color:var(--au)">✓ Você confirmou sua participação.</p>`;
-  if(meu)h+=`<div class="acts">${ix.length&&!conf?`<button class="btn gold" onclick="responder('${k}',true,this)">Confirmar</button>`:""}<button class="btn ghost" onclick="${conv?`responder('${k}',false,this)`:`naoPosso('${k}')`}">${ix.length&&!conf?"Não posso":"Não vou poder ir"}</button></div>`;
-  h+=`</section>`+extra+avisosTopo(meu?k:"");
-  const eq=precisa(k).filter(i=>canSee()||!ix.includes(i));
-  h+=`<div class="card"><h3 style="margin:0 0 10px">${meu&&!canSee()?"Quem serve com você":"Equipe do dia"}</h3><div class="eq">`+eq.map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]);return `<div><span class="ico">${ico(c,21)}</span><span class="nm"><b style="font-weight:600">${m?esc(m.name):"Vaga aberta"}</b><br><span class="muted">${c}</span>${m&&canSee()?"<br>"+tagSt(k,i):""}${linhaAcomp(k,c)}</span></div>`}).join("")+`</div>`+repVer(k,ix.some(i=>CARGOS[i][0]==="Projeção"))+botoesEscala(k,true)+`</div>`;
-  return h+checklistCard()+proxReuniao()+`<button class="btn ghost block" onclick="day='${k}';go('escala')">Ver outras datas</button>`+frase();
+  const n=naoLidas().length,ve=canSee(),tr=(S.trocas||[]).filter(t=>t.posso).length,d=days.find(naMinha),p=passoLider(),m=mesSemMarcar(),fr=days.filter(falta1).filter(x=>x!==d).length;
+  const q=[ve?["escala","Escala","Quem vai servir",0]:["escala","Minha escala",fr?fr+(fr>1?" datas para responder":" data para responder"):"Todas as datas",fr],["datas","Disponibilidade",m?"Marcar "+NM[+m.slice(5,7)-1]:"Os dias que posso",m?1:0,m],["arquivos","Arquivos","Material do culto",0],["avisos","Avisos",txtNovos(n),n]];
+  return `<section class="top1"><div class="marca"><img src="logo.svg" alt="" width="42" height="42"><h1>Ser</h1></div>${topo(d,p)}</section>`
+    +(FEITO?`<div class="feito" role="status">${ico("ok",22)}<span>${esc(FEITO)}</span></div>`:"")
+    +(d&&p?`<div class="card" id="passo"><p class="muted" style="margin:0">A escala precisa de você</p><h2 style="margin:2px 0 8px;font-size:22px;line-height:1.2">${p.t}</h2>${p.l}${obsTopo(p.obs)}<div class="acts2">${p.b}</div></div>`:"")
+    +(ve&&fr?lin("datas",fr>1?`Você tem ${fr} datas para responder`:"Você tem 1 data para responder","Dias em que você foi escalado","go('minha')"):"")
+    +(cardNovaVersao()||pushConvite()||cardInstalar(true))
+    +(tr?lin("reunioes",tr>1?tr+" pedidos de troca":"1 pedido de troca","Veja se você pode ajudar",ve?"go('escala')":"go('minha')"):"")
+    +`<div class="quatro">${q.map(([k,t,s,b,x])=>`<button onclick="${x?`mesSel='${x}';`:""}go('${k}')"><span class="ico">${ico(k,24)}</span><b>${t}</b><small${k==="avisos"?` id="nnovos"`:""}>${s}</small><span class="badge"${k==="avisos"?` id="badge"`:""} aria-hidden="true" ${b?"":"hidden"}>${b}</span></button>`).join("")}</div>`
+    +(ve?lin("reunioes","Administração","","go('adm')"):"")+lin("mais","Mais","","go('mais')")+frase();
+}
+// ---- Minha escala: os dias em que a pessoa serve, com tudo de cada dia ----
+let opAb={};   // "Opções deste dia" abertas
+function vMinha(){
+  const l=days.filter(naMinha);
+  return `<h2>Minha escala</h2><p class="muted" style="margin:0 0 14px">Os dias em que você serve.</p>`+trocasAbertas()
+    +(l.length?l.map((d,k)=>{
+      const ix=meusIdx(d),dt=new Date(d+"T12:00:00"),falta=falta1(d),ab=d in opAb?opAb[d]:!k,sc=S.scale[d]||{},eq=precisa(d).filter(i=>!ix.includes(i));
+      return `<div class="card"><div class="fd" style="margin:0"><span class="dt"><b>${dt.getDate()}</b>${NM[dt.getMonth()].slice(0,3)}</span><span style="flex:1;min-width:0"><b class="hd">${cap(semana(d))}${evTitle(d)?", "+esc(evTitle(d)):""}</b><br>${meusTxt(d)||esc(meuTreino(d).join(" e "))+", em treinamento"}</span>${falta?`<span class="tag" style="background:#FDE68A">Responder</span>`:ix.length?`<span class="tag">Confirmado</span>`:""}</div>`
+        +(falta?`<div class="dois" style="margin-top:12px"><button style="background:var(--au);border-color:var(--au);color:#06302F" onclick="responder('${d}',true,this)">Confirmar</button><button onclick="responder('${d}',false,this)">Não posso</button></div>`:"")
+        +(S.notes[d]?`<p style="margin:12px 0 0;overflow-wrap:anywhere"><b>Observação do líder:</b> ${esc(S.notes[d])}</p>`:"")
+        +(S.pub[d]?repVer(d,ix.some(i=>CARGOS[i][0]==="Projeção")):"")
+        +`<details${ab?" open":""} ontoggle="opAb['${d}']=this.open" style="margin-top:8px"><summary class="ck"><b class="hd" style="flex:1;font-weight:600">Opções deste dia</b>${ico("seta")}</summary>`
+        +(S.pub[d]&&eq.length?`<p class="muted" style="margin:4px 0 10px">Quem serve com você</p><div class="eq">${eq.map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]);return `<div><span class="ico">${ico(c,21)}</span><span class="nm"><b style="font-weight:600">${m?esc(m.name):"Vaga aberta"}</b><br><span class="muted">${c}</span>${linhaAcomp(d,c)}</span></div>`}).join("")}</div>`:"")+botoesEscala(d,falta)+`</details></div>`}).join("")+checklistCard()
+    :`<div class="card">Você não está em nenhuma escala finalizada. Quando o líder escalar você, aparece aqui.</div>`)
+    +`<button class="btn ghost block" onclick="go('finais','minha')">Ver a equipe de todos os cultos</button>`;
 }
 function proxReuniao(){
-  const h=hojeL(),m=S.meets.filter(x=>x.date.slice(0,10)>=h&&(canSee()||x.min==="geral"||me.min.includes(x.min))).sort((a,b)=>a.date<b.date?-1:1)[0];if(!m)return"";
-  return `<button class="day" onclick="go('reunioes')"><span><b>Reunião: ${esc(m.title)}</b><br><span class="muted">${new Date(m.date).toLocaleString("pt-BR",{dateStyle:"medium",timeStyle:"short"})}</span></span>${ico("seta")}</button>`;
+  const h=hojeL(),m=S.meets.filter(x=>x.date.slice(0,10)>=h&&(canSee()||x.min==="geral"||me.min.includes(x.min))).sort((a,b)=>a.date<b.date?-1:1)[0];
+  return m?`Próxima: ${esc(m.title)}, ${new Date(m.date).toLocaleString("pt-BR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}`:"Nenhuma marcada";
 }
-function evForm(){return `<details class="sw"><summary><b>Eventos atípicos</b></summary><label for="et" style="display:block;margin-top:10px">Nome do evento</label><input id="et" placeholder="Ex.: Conferência de jovens"><label for="ed">Data</label><input id="ed" type="date">${S.fv?`<div class="chk"><input type="checkbox" id="efv"><label for="efv">Foto e vídeo com 2 pessoas</label></div>`:""}<button class="btn block" onclick="addEv()">Adicionar evento</button>${S.extra.length?S.extra.slice().sort((a,b)=>a.date<b.date?-1:1).map(e=>`<div class="row"><span>${esc(e.title)}<br><span class="muted">${new Date(e.date+"T12:00:00").toLocaleDateString("pt-BR",{dateStyle:"medium"})}</span></span><button class="btn sm ghost" onclick="delEv('${e.date}')">Remover</button></div>`).join(""):""}<p class="muted">Domingos, quartas, Natal e Ano Novo já aparecem sempre.</p></details>`}
+function evForm(){return `<div class="sw"><label for="et">Nome do evento</label><input id="et" placeholder="Ex.: Conferência de jovens"><label for="ed">Data</label><input id="ed" type="date">${S.fv?`<div class="chk"><input type="checkbox" id="efv"><label for="efv">Foto e vídeo com 2 pessoas</label></div>`:""}<button class="btn block" onclick="addEv()">Adicionar evento</button>${S.extra.length?S.extra.slice().sort((a,b)=>a.date<b.date?-1:1).map(e=>`<div class="row"><span>${esc(e.title)}<br><span class="muted">${new Date(e.date+"T12:00:00").toLocaleDateString("pt-BR",{dateStyle:"medium"})}</span></span><button class="btn sm ghost" onclick="delEv('${e.date}')">Remover</button></div>`).join(""):""}<p class="muted">Domingos, quartas, Natal e Ano Novo já aparecem sempre.</p></div>`}
 function addEv(){const t=et.value.trim(),d=ed.value;if(!t||!d)return alert("Informe o nome e a data do evento.");if(d<hojeL())return alert("Escolha uma data a partir de hoje.");S.extra=S.extra.filter(e=>e.date!==d);S.extra.push({date:d,title:t});if((document.getElementById("efv")||{}).checked)separaFV(d,true);day=d;save();R()}
 function delEv(d){S.extra=S.extra.filter(e=>e.date!==d);save();R()}
 
@@ -494,7 +614,7 @@ function cardDisp(d){
   const s=l.map(m=>[m,sitDisp(m.id,d)]),cg=id=>Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");
   const G=[["ok","Marcaram disponibilidade",x=>!x],["","Não marcaram",x=>x==="não marcou"],["no","Não vão poder",x=>x&&x!=="não marcou"]].map(([k,t,f])=>[k,t,s.filter(([,x])=>f(x))]);
   return `<details class="card" id="dispd"${dispAb?" open":""} ontoggle="dispAb=this.open"><summary class="ck"><span style="flex:1"><b class="hd" style="font-weight:600">Quem está disponível</b><br><span class="muted">${G[0][2].length} de ${l.length} marcaram este dia</span></span>${ico("seta")}</summary>`
-    +G.filter(g=>g[2].length).map(([k,t,g])=>`<div class="gt ${k}">${t}<span>${g.length}</span></div><div class="gd">${g.map(([m,x])=>`<div>${avat(m.name,k)}<span class="nm">${esc(m.name)}${cg(m.id)||k==="no"||sabeTxt(m)?`<br><span class="muted">${esc([k==="no"?cap(x):"",cg(m.id)||(k!=="no"&&sabeTxt(m)?"Sabe: "+sabeTxt(m):"")].filter(Boolean).join(" · "))}</span>`:""}</span></div>`).join("")}</div>`).join("")+`</details>`;
+    +G.filter(g=>g[2].length).map(([k,t,g])=>`<div class="gt ${k}">${t}<span>${g.length}</span></div><div class="gd">${g.map(([m,x])=>`<div>${avat(m.name,k)}<span class="nm">${esc(m.name)}${cg(m.id)||k==="no"||sabeTxt(m)?`<br><span class="muted">${esc([k==="no"?x==="ausente"?"Avisou que não pode":cap(x):"",cg(m.id)||(k!=="no"&&sabeTxt(m)?"Sabe: "+sabeTxt(m):"")].filter(Boolean).join(" · "))}</span>`:""}</span></div>`).join("")}</div>`).join("")+`</details>`;
 }
 const avat=(n,k)=>{const p=n.trim().split(/\s+/);return `<span class="av ${k||""}" aria-hidden="true">${esc((p[0][0]+(p.length>1?p[p.length-1][0]:"")).toUpperCase())}</span>`};
 // painel para escolher quem serve em cada função
@@ -503,50 +623,52 @@ function pessoasDe(i){
   if(!naEscala(c))return{c,cur,o:cur?{ok:[],"":[[cur,""]],no:[]}:o};   // função fora da escala: só dá para manter ou tirar quem já estava
   S.members.filter(x=>x===cur||(x.role!=="inativo"&&serveF(x,i))).sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>{
     const s=sitDisp(x.id,day),tr=emTreino(x.id,c);
-    if(x!==cur&&(s==="ausente"||tr))o.no.push([x,s==="ausente"?"Ausente neste dia":"Em treinamento nesta função",1]);else o[!s?"ok":s==="não marcou"?"":"no"].push([x,s?cap(s)+(x===cur?"":" · recebe convite"):""])});
+    if(x!==cur&&(s==="ausente"||tr))o.no.push([x,s==="ausente"?"Avisou que não pode":"Em treinamento nesta função",1]);else o[!s?"ok":s==="não marcou"?"":"no"].push([x,s?cap(s)+(x===cur?"":" · recebe convite"):""])});
   return{c,cur,o};
 }
 function abrePick(i){
   const {c,cur,o}=pessoasDe(i),sc=S.scale[day]||{},ja=x=>Object.keys(sc).filter(k=>+k!==i&&sc[k]===x.id).map(k=>CARGOS[k][0]).join(", ");
   let d=document.getElementById("pick");if(!d){d=document.createElement("dialog");d.id="pick";d.onclick=e=>{if(e.target===d)d.close()};document.body.append(d)}
   d.setAttribute("aria-label","Escolher "+c);
-  d.innerHTML=`<div class="pk"><div class="pt">${ico(c,24)}<span style="flex:1"><b class="hd">${c}</b><br><span class="muted">${fmt(day)}</span></span><button class="btn sm ghost" onclick="pick.close()">Fechar</button></div><div class="pl">`
-    +[["ok","Marcaram disponibilidade"],["","Não marcaram"],["no","Não disponíveis"]].map(([k,t])=>o[k].length?`<div class="gt ${k}">${t}<span>${o[k].length}</span></div>`+o[k].map(([x,m,off])=>{const y=[m,ja(x)?"Já está em "+ja(x):""].filter(Boolean).join(" · ");return `<button class="pp${x===cur?" on":""}" data-id="${x.id}" ${off?"disabled":""} onclick="escolhe(${i},${x.id})">${avat(x.name,k)}<span class="nm">${esc(x.name)}${y?`<br><span class="muted">${esc(y)}</span>`:""}</span>${x===cur?`<b class="ckm" aria-label="escolhido">✓</b>`:""}</button>`}).join(""):k==="ok"&&naEscala(c)?`<div class="gt ok">${t}<span>0</span></div><p class="muted" style="margin:0 0 6px">Ninguém marcou este dia ainda.</p>`:"").join("")
+  d.innerHTML=`<div class="pk"><div class="pt">${ico(c,24)}<span style="flex:1"><b class="hd">${c}</b><br><span class="muted">${cap(quando(day))} · ${fmt(day)}</span></span><button class="btn sm ghost" onclick="pick.close()">Fechar</button></div><div class="pl">`
+    +[["ok","Marcaram disponibilidade"],["","Não marcaram"],["no","Não vão poder"]].map(([k,t])=>o[k].length?`<div class="gt ${k}">${t}<span>${o[k].length}</span></div>`+o[k].map(([x,m,off])=>{const y=[m,ja(x)?"Já está em "+ja(x):""].filter(Boolean).join(" · ");return `<button class="pp${x===cur?" on":""}" data-id="${x.id}" ${off?"disabled":""} onclick="escolhe(${i},${x.id})">${avat(x.name,k)}<span class="nm">${esc(x.name)}${y?`<br><span class="muted">${esc(y)}</span>`:""}</span>${x===cur?`<b class="ckm" aria-label="escolhido">✓</b>`:""}</button>`}).join(""):k==="ok"&&naEscala(c)?`<div class="gt ok">${t}<span>0</span></div><p class="muted" style="margin:0 0 6px">Ninguém marcou este dia ainda.</p>`:"").join("")
     +`</div>${cur?`<button class="btn ghost block" onclick="escolhe(${i},'')">Deixar a vaga aberta</button>`:""}</div>`;
   d.showModal();d.querySelector(".pl").scrollTop=0;
 }
-function escolhe(i,v){document.getElementById("pick").close();if(String((S.scale[day]||{})[i]||"")!==String(v))setS(i,v)}
+function escolhe(i,v){document.getElementById("pick").close();if(String((S.scale[day]||{})[i]||"")!==String(v))setS(i,v);
+  if(tab==="inicio"&&v){const p=S.members.find(m=>m.id===+v),x=vagasDe(day).filter(podeI);FEITO=`${p?p.name:"Pronto"}: ${CARGOS[i][0]}, ${quando(day)}.`;R();if(x.length)abrePick(x[0])}}
+let opDia=false;
 function vEscala(){
   const adm=canEdit(),esc_=canEsc(),sc=S.scale[day]||{},note=S.notes[day]||"";
   let h=`<h2>Escala</h2>`;
   if(liderArea())h+=`<p class="muted" style="margin:-6px 0 10px">Você é ${ROLES[me.role]}: escolhe as pessoas de ${areaTxt()}. Finalizar a escala é com o ADM ou o líder.</p>`;
   if(esc_){const n=openSlots();h+=n?`<div class="card" style="border-color:var(--er)"><b>${n} vagas abertas</b> nas próximas datas, sem ninguém disponível. Veja cada dia abaixo.</div>`:""}
-  h+=cardFora()+cardFV();if(canSee())h+=painelConf();
-  h+=trocasAbertas();if(canSee())h+=`<button class="btn gold block" style="margin-bottom:12px" onclick="abrirMes()">Escala do mês inteiro</button>`;h+=chips();if(adm)h+=evForm();if(esc_)h+=autoForm();
+  h+=cardFora()+cardFV()+trocasAprovar();
+  h+=trocasAbertas()+`<div class="acts2" style="margin:0 0 12px"><button class="btn sm ghost" onclick="abrirMes()">Escala do mês inteiro</button><button class="btn sm ghost" onclick="go('minha')">Dias em que eu sirvo</button></div>`+chips();
   if(semCulto(day))return h+`<div class="card muted"><b>Sem culto neste dia.</b> Ninguém precisa marcar disponibilidade.</div>`+(adm?funcForm():"");
   if(!esc_&&me.role!=="pastor"&&!S.pub[day])return h+`<div class="card muted">A escala deste dia ainda não foi finalizada pelo líder.</div>`;
-  if(adm)h+=fvForm();
   if(esc_)h+=cardDisp(day);
   h+=`<div class="card">`+precisa(day).map(i=>{const [c,m]=CARGOS[i];
     const cur=S.members.find(x=>x.id===sc[i]);
     if(!esc_||!podeI(i))return `<div class="row"><span>${c}</span><b>${cur?esc(cur.name):"—"}${cur&&(canSee()||cur.id===me.id)?" "+tagSt(day,i):""}${linhaAcomp(day,c)}</b></div>`;
     const ac=selAcomp(i);
     const vazio=!cur&&!eligible(i,day).length,st=cur?sitDisp(cur.id,day):"";
-    return `<div class="row"><span style="flex:1;min-width:0"><b style="font-weight:500">${c}</b>${cur?"<br>"+tagSt(day,i)+(st==="ausente"?` <span class="tag" style="background:var(--erbg);color:var(--er)">Ausente</span>`:""):vazio?`<br><span style="font-size:13px;color:var(--er)">Ninguém marcou este dia</span>`:""}</span><button class="pb${cur?"":" vz"}" id="c${i}" value="${cur?cur.id:""}" aria-label="${c}: ${cur?esc(cur.name):"escolher"}" onclick="abrePick(${i})">${cur?avat(cur.name,st==="ausente"?"no":st?"":"ok"):""}<span class="nm">${cur?esc(cur.name):"Escolher"}</span>${ico("seta",18)}</button></div>`+ac;
-  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"")+(podeCargo("Projeção")?repEditor():(S.rep||{})[day]?`<div class="card">${repVer(day)}</div>`:"");
+    return `<div class="row"><span style="flex:1;min-width:0"><b style="font-weight:500">${c}</b>${cur?"<br>"+tagSt(day,i)+(st==="ausente"?` <span class="tag" style="background:var(--erbg);color:var(--er)">Não pode</span>`:""):vazio?`<br><span style="font-size:13px;color:var(--er)">Ninguém marcou este dia</span>`:""}</span><button class="pb${cur?"":" vz"}" id="c${i}" value="${cur?cur.id:""}" aria-label="${c}: ${cur?esc(cur.name):"escolher"}" onclick="abrePick(${i})">${cur?avat(cur.name,st==="ausente"?"no":st?"":"ok"):""}<span class="nm">${cur?esc(cur.name):"Escolher"}</span>${ico("seta",18)}</button></div>`+ac;
+  }).join("")+(S.pub[day]||(meusIdx(day).some(i=>stDe(day,i)==="pendente"))?botoesEscala(day):"")+`</div>`+(canSee()?recusasDia(day):"")+(!podeCargo("Projeção")&&(S.rep||{})[day]?`<div class="card">${repVer(day)}</div>`:"");
+  let op=esc_?autoForm():"";if(adm)op+=fvForm()+funcForm();if(podeCargo("Projeção"))op+=repEditor();
   if(adm){
-    h+=funcForm()+`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
+    h+=`<label for="nt">Observações para a equipe</label><textarea id="nt" rows="3" onchange="setN(this.value)" placeholder="Ex.: chegar 1h antes para o ensaio">${esc(note)}</textarea>
     <button class="btn ${S.pub[day]?"ghost":"ok"} block" onclick="pub()">${S.pub[day]?"Reabrir escala":"Finalizar escala"}</button>`;
     const ids=[...new Set(Object.values(sc).filter(Boolean))];
     if(ids.length&&!S.pub[day])h+=`<p class="muted">Os avisos e lembretes só saem depois que você finalizar a escala. A exceção é quem foi escolhido sem ter marcado disponibilidade: essa pessoa recebe na hora o convite para confirmar.</p>`;
     if(ids.length&&S.pub[day]){
-      h+=`<h3>Avisar pelo WhatsApp (opcional)</h3><div class="card">`+ids.map(id=>{
+      op+=`<h3>Avisar pelo WhatsApp (opcional)</h3><div class="card">`+ids.map(id=>{
         const m=S.members.find(x=>x.id===id);const cg=Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");const f=m.name.split(" ")[0];
         const t=(p)=>`Olá, ${f}! ${p} você serve como ${cg}.${note?" Observação do líder: "+note:""}`;
         return `<div class="row"><span>${esc(m.name)}</span><span><a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Amanhã ("+fmtTxt(day)+")"))}">1 dia antes</a> <a class="btn sm ghost" target="_blank" rel="noopener" href="${wa(m.phone,t("Hoje"))}">No dia</a></span></div>`}).join("")+`</div><p class="muted">Depois de finalizada, cada pessoa recebe a data e a função, 1 dia antes e no dia: como notificação no celular (quem ativou) ou por e-mail. Os botões acima abrem o WhatsApp, se você quiser avisar na mão também.</p>`;
     }
   }else{if(liderArea()&&!S.pub[day])h+=`<p class="muted">Rascunho: o ADM ou o líder finaliza a escala. Quem você escolheu sem ter marcado disponibilidade já recebe o convite para confirmar.</p>`;if(note)h+=`<div class="card"><b>Observações do líder</b><p style="margin:4px 0 0">${esc(note)}</p></div>`}
-  return h;
+  return h+(op?`<details id="opd"${opDia?" open":""} ontoggle="if(event.target===this)opDia=this.open" style="margin-top:14px"><summary class="ck card"><b class="hd" style="flex:1;font-weight:600">Opções deste dia</b>${ico("seta")}</summary>${op}</details>`:"");
 }
 // ---- foto e vídeo (ser-v24): uma pessoa para os dois ou uma em cada ----
 function fvForm(){
@@ -600,11 +722,21 @@ function treinoEd(m){
   return `<details style="margin-top:6px;width:0;min-width:100%"><summary class="muted">Em treinamento${on.length?": <b>"+esc(on.join(", "))+"</b>":""}</summary><p class="muted" style="margin:4px 0">Marque as funções que a pessoa ainda está aprendendo. Nelas, ela só entra como acompanhante. Desmarque quando já puder servir sozinha.</p>${cs.map(([c],i)=>`<div class="chk"><input type="checkbox" id="tr${m.id}_${i}" ${on.includes(c)?"checked":""} onchange="setTreino(${m.id},'${c}',this.checked)"><label for="tr${m.id}_${i}">${c}</label></div>`).join("")}</details>`;
 }
 // ---- período de ausência (ser-v20) ----
-const dataBr=d=>d.slice(8)+"/"+d.slice(5,7)+"/"+d.slice(0,4);
-function ausenciaCard(){
-  if(!S.v20)return"";
-  const l=(S.ausencias||[]).filter(a=>a.membro===me.id);
-  return `<details class="sw" id="aus"${l.length?" open":""}><summary><b>Vou ficar ausente</b>${l.length?` · ${l.length} ${l.length>1?"períodos":"período"}`:""}</summary><p class="muted" style="margin:8px 0">Vai viajar ou precisa de uma pausa? Marque o período uma vez só. Nesses dias você não é escalado nem sugerido.</p>${l.map(a=>`<div class="row"><span>${dataBr(a.ini)} a ${dataBr(a.fim)}</span><button class="btn sm ghost" onclick="delAus(${+a.id},this)">Apagar</button></div>`).join("")}<div style="display:flex;gap:10px;margin-top:8px"><div style="flex:1;min-width:0"><label for="ai">Primeiro dia</label><input id="ai" type="date" min="${hojeL()}" onchange="if(!af.value||af.value<this.value)af.value=this.value;af.min=this.value"></div><div style="flex:1;min-width:0"><label for="af">Último dia</label><input id="af" type="date" min="${hojeL()}"></div></div><button class="btn block" onclick="addAus(this)">Marcar ausência</button></details>`;
+// ser-v29: "Não posso" se marca com um toque no dia, igual ao "Posso". Fica guardado como ausência de um dia (o servidor é o mesmo da v20);
+// períodos antigos continuam valendo e se dividem quando a pessoa libera um dia do meio.
+const maisDia=(d,n)=>{const x=new Date(d+"T12:00:00");x.setDate(x.getDate()+n);return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
+const LIM_AUS=20;   // o servidor aceita até 20 períodos por pessoa
+const estDia=d=>ausente(me.id,d)?"nao":(S.avail[me.id]||[]).includes(d)?"sim":"";
+function marcaDia(d,v){   // muda só na tela; quem grava é salvaDias. Devolve false se não couber
+  let l=(S.ausencias||[]).filter(a=>a.membro===me.id);const outros=(S.ausencias||[]).filter(a=>a.membro!==me.id),av=(S.avail[me.id]||[]).filter(x=>x!==d);
+  if(v==="nao"){if(!ausente(me.id,d))l.push({membro:me.id,ini:d,fim:d})}
+  else l=l.flatMap(a=>a.ini<=d&&d<=a.fim?[{membro:me.id,ini:a.ini,fim:maisDia(d,-1)},{membro:me.id,ini:maisDia(d,1),fim:a.fim}].filter(x=>x.ini<=x.fim&&x.fim>=hojeL()):[a]);
+  l.sort((a,b)=>a.ini<b.ini?-1:1);
+  for(let i=0;l.length>LIM_AUS&&i<l.length-1;){   // passou do limite: junta dias seguidos de culto num período só
+    if(!days.some(x=>x>l[i].fim&&x<l[i+1].ini)){l.splice(i,2,{membro:me.id,ini:l[i].ini,fim:l[i+1].fim>l[i].fim?l[i+1].fim:l[i].fim})}else i++}
+  if(l.length>LIM_AUS)return false;
+  if(v==="sim")av.push(d);
+  S.ausencias=outros.concat(l);S.avail[me.id]=av;return true;
 }
 // ---- backup semanal (ser-v20): só o ADM vê ----
 function backupCard(){
@@ -621,11 +753,11 @@ const vagasDe=d=>precisa(d).filter(i=>!(S.scale[d]||{})[i]);
 const prontaMes=d=>!S.pub[d]&&!semCulto(d)&&Object.keys(S.scale[d]||{}).length>0;
 const marcada=d=>prontaMes(d)&&(d in mesMarca?mesMarca[d]:!vagasDe(d).length);
 function vMes(){
-  if(!canSee())return vEscala();
+  if(!canSee())return vMinha();
   const m=mesDe(day),l=datasMes(m),cultos=l.filter(d=>!semCulto(d)),adm=canEdit(),nm=nomeMes(m);
   const vagas=cultos.reduce((n,d)=>n+vagasDe(d).length,0),por={};
   cultos.forEach(d=>new Set(Object.values(S.scale[d]||{})).forEach(id=>{por[id]=(por[id]||0)+1}));
-  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('escala')">‹ Voltar para o dia</button><h2>Escala do mês</h2>`+mesBar(m,"setMesV",false)+cardFora()+cardFV();
+  let h=`<h2>Escala do mês</h2>`+mesBar(m,"setMesV",false)+cardFora()+cardFV();
   if(canEsc())h+=`<div class="sw"><b>Montar ${nm}</b><p class="muted" style="margin:4px 0 10px">Preenche as funções vazias ${liderArea()?"de "+areaTxt():"de todos os cultos"} de uma vez, dividindo as vezes entre a equipe. O que você já escolheu não muda e nada é finalizado sozinho.</p><div class="chk"><input type="checkbox" id="asug" ${sugOn()?"checked":""} onchange="try{localStorage.setItem('ser_sug',this.checked?'1':'0')}catch(e){}"><label for="asug" style="font-weight:400">Se ninguém marcou disponibilidade, sugerir alguém do ministério. A pessoa recebe na hora o convite para confirmar.</label></div><button class="btn gold block" onclick="autoMes(this)">Montar o mês</button></div>`;
   h+=`<p style="margin:0 0 10px"><b>${cultos.length}</b> ${cultos.length===1?"culto":"cultos"} · <b>${cultos.filter(d=>S.pub[d]).length}</b> finalizados · ${vagas?`<b style="color:var(--er)">${vagas} ${vagas>1?"vagas abertas":"vaga aberta"}</b>`:"nenhuma vaga aberta"}</p>`;
   h+=l.map((d,k)=>{
@@ -705,13 +837,17 @@ function imagemDia(d,btn){mostraImagem(()=>desenhaDia(d),"escala-"+d+".png",btn)
 function imagemMes(m,btn){mostraImagem(()=>desenhaMes(m),"escala-"+m+".png",btn)}
 
 function vDatas(){
-  const a=S.avail[me.id]||[],ms=listaMeses();
-  if(!ms.includes(mesSel))mesSel=ms[0];
-  return ausenciaCard()+`<h2>Minha disponibilidade</h2><p class="muted">Toque nas datas em que você pode servir. Depois, o líder define sua função na escala.</p>`+mesBar(mesSel,"setMes",true)+
-  `<h3 style="margin:2px 0 8px">${nomeMes(mesSel)}</h3>`+
-  days.filter(d=>mesDe(d)===mesSel).map(d=>semCulto(d)?`<button class="day" disabled><span>${fmt(d)}</span><b>Sem culto</b></button>`:ausente(me.id,d)?`<button class="day" disabled><span>${fmt(d)}</span><b>Ausente</b></button>`:`<button class="day ${a.includes(d)?"on":""}" aria-pressed="${a.includes(d)}" onclick="tog('${d}')"><span>${fmt(d)}</span><b>${a.includes(d)?"Disponível":"Toque para confirmar"}</b></button>`).join("");
+  const ms=listaMeses();if(!ms.includes(mesSel))mesSel=ms[0];
+  const l=days.filter(d=>mesDe(d)===mesSel),livres=l.filter(d=>!semCulto(d)&&!estDia(d)),nao=!!S.v20;
+  return `<h2>Disponibilidade</h2><p class="muted" style="margin:0 0 12px">${nao?"Em cada dia, toque em <b>Posso</b> ou <b>Não posso</b>. Para desmarcar, toque de novo.":"Toque em <b>Posso</b> nos dias em que você pode servir. Para desmarcar, toque de novo."} Fica salvo na hora.</p>`+mesBar(mesSel,"setMes",true)
+    +l.map(d=>{const e=estDia(d),t=evTitle(d);
+      return `<div class="dd ${e}" role="group" aria-label="${fmt(d)}"><p>${cap(semana(d))}, ${extenso(d)}${t?" · "+esc(t):""}</p>${semCulto(d)?`<span class="muted">Sem culto</span>`:`<div class="dois"><button class="s" data-d="${d}" aria-pressed="${e==="sim"}" onclick="tog('${d}','sim')">${e==="sim"?"✓ ":""}Posso</button>${nao?`<button class="n" data-d="${d}" aria-pressed="${e==="nao"}" onclick="tog('${d}','nao')">${e==="nao"?"✕ ":""}Não posso</button>`:""}</div>`}</div>`}).join("")
+    +(livres.length>1?`<div class="card" id="resto"><p style="margin:0 0 10px"><b class="hd" style="font-weight:600">Faltam ${livres.length} dias em ${NM[+mesSel.slice(5,7)-1]}</b><br><span class="muted">Marque todos de uma vez.</span></p><div class="dois"><button onclick="togResto('sim')">Posso em todos</button>${nao?`<button onclick="togResto('nao')">Não posso</button>`:""}</div></div>`:"");
 }
-function tog(d){const a=S.avail[me.id]=S.avail[me.id]||[];const i=a.indexOf(d);i<0?a.push(d):a.splice(i,1);save();R()}
+function tog(d,v){if(!marcaDia(d,estDia(d)===v?"":v))return semVaga();salvaDias([d])}
+function togResto(v){const l=days.filter(d=>mesDe(d)===mesSel&&!semCulto(d)&&!estDia(d));let n=0;for(const d of l){if(!marcaDia(d,v))break;n++}if(n<l.length)semVaga();if(n)salvaDias(l.slice(0,n))}
+const semVaga=()=>alert("Você chegou ao limite de dias separados com Não posso. Deixe sem marcar os dias mais distantes.");
+function salvaDias(){save();R()}
 
 function vArquivos(){
   return `<h2>Arquivos</h2><p class="muted">Envie imagens, vídeos e áudios para a projeção.${S.holAuto?" Eles vão sozinhos para o Holyrics e quem está na Projeção é avisado.":""}</p>
@@ -730,7 +866,7 @@ function toHol(id){const f=S.files.find(x=>x.id===id);if(f){f.hol="fila";save();
 let finMes="";
 function vFinais(){
   const l=days.filter(d=>S.pub[d]&&!semCulto(d)),ms=[...new Set(l.map(mesDe))];
-  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('mais')">‹ Voltar</button><h2>Escalas finalizadas</h2>`;
+  let h=`<h2>Escalas finalizadas</h2>`;
   if(!l.length)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div>`;
   if(!ms.includes(finMes))finMes=ms[0];
   h+=`<div class="chips">${ms.map(m=>`<button class="chip ${m===finMes?"on":""}" onclick="finMes='${m}';R()">${nomeMes(m)}</button>`).join("")}</div><button class="btn gold block" style="margin-bottom:14px" onclick="imagemMes('${finMes}',this)">Gerar imagem do mês</button>`;
@@ -740,7 +876,7 @@ function vFinais(){
 function vReunioes(){
   const adm=canSee();
   const list=S.meets.filter(m=>adm||m.min==="geral"||me.min.includes(m.min)).sort((a,b)=>a.date<b.date?-1:1);
-  let h=`<button class="btn sm ghost" style="margin-bottom:10px" onclick="go('mais')">‹ Voltar</button><h2>Reuniões</h2>`;
+  let h=`<h2>Reuniões</h2>`;
   const ed=editM?S.meets.find(x=>x.id===editM):null;
   if(adm)h+=`<div class="sw">${ed?`<p style="margin:0 0 8px"><b>Editando reunião</b></p>`:""}<label for="mt">Assunto</label><input id="mt" placeholder="Ex.: Alinhamento do culto de domingo" value="${ed?esc(ed.title):""}">
   <label for="md">Data e hora</label><input id="md" type="datetime-local" value="${ed?esc(ed.date):""}">
@@ -752,15 +888,22 @@ let editM=null;
 function addM(){const t=mt.value.trim(),d=md.value;if(!t||!d)return alert("Preencha o assunto e a data.");S.meets.push({title:t,date:d,min:mm.value});save();R()}
 
 function vMais(){
-  const adm=canSee();
-  let h=cardNovaVersao()+cardInstalar(false)+`<p style="margin:0 0 12px"><b>${esc(me.name)}</b><br><span class="muted">${ROLES[me.role]}</span></p><button class="day" style="margin-bottom:14px" onclick="go('reunioes')"><span style="display:flex;gap:12px;align-items:center"><span class="ico">${ico("reunioes")}</span><b>Reuniões</b></span>${ico("seta")}</button><button class="day" style="margin:-6px 0 14px" onclick="go('finais')"><span style="display:flex;gap:12px;align-items:center"><span class="ico">${ico("escala")}</span><span><b>Escalas finalizadas</b><br><span class="muted">Datas e imagem do mês</span></span></span>${ico("seta")}</button>`+pushCard()+(canEdit()?`<button class="btn ghost block" style="margin-bottom:14px" onclick="abrirRegistro()">Registro de avisos: quem foi notificado</button>`:"")+backupCard()+partView()+(canEsc()?ckEditor():"")+vPerfil()+`<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
-  <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`;
-  if(adm){
-    h+=`<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`);
-    h+=niver()+(canEdit()?cardConvite():"")+`<h3>Equipe</h3>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>${S.members.some(m=>m.sabe)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Sabe fazer</b>, toque nas funções que a pessoa sabe exercer. Na escala, ela só aparece nessas.</p>`:""}`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row" style="flex-wrap:wrap"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${minTxt(m.min)}</span>`}${treinoEd(m)}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="flex:0 0 42%;width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).filter(([k])=>m.role===k||!AREAS[k]||AREAS[k].some(naEscala)).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}${sabeEd(m)}</div>`).join("")+`</div>`;
-  }
-  return h+`<button class="btn ghost block" onclick="logout()">Sair</button>`;
+  return `<h2>Mais</h2><p style="margin:0 0 14px"><b>${esc(me.name)}</b><br><span class="muted">${ROLES[me.role]}</span></p>`+cardNovaVersao()
+    +lin("reunioes","Reuniões",proxReuniao(),"go('reunioes')")+lin("escala","Escalas finalizadas","A equipe de cada culto e a imagem do mês","go('finais','mais')")+lin("ok","Participação","Quantas vezes "+(canSee()?"cada pessoa serviu":"você serviu"),"go('partic','mais')")
+    +lin("avisos","Notificações no celular","Ativar, testar ou desativar","go('notif','mais')")+lin("perfil","Meu perfil","Nome, e-mail e nascimento","go('perfil')")+lin("fala","Caixa de sugestões","Conte o que podemos melhorar","go('sugestao')")
+    +cardInstalar(false)+`<button class="btn ghost block" style="margin-top:14px" onclick="logout()">Sair</button>`;
 }
+function vSugestao(){return `<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
+  <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`}
+function vAdm(){
+  const ad=canEdit(),g=(t,h)=>h?`<h3>${t}</h3>`+h:"";
+  return `<h2>Administração</h2><p class="muted" style="margin:0">Só quem lidera vê esta parte.</p>`
+    +g("Escala",lin("escala",canEsc()?"Montar a escala":"Ver a escala","Dia por dia","go('escala')")+lin("escala","Escala do mês inteiro",canEsc()?"Montar, revisar e finalizar":"Todos os cultos do mês","abrirMes()")+lin("ok","Confirmações","Quem confirmou e quem falta","go('conf')")+(ad?lin("datas","Eventos atípicos","Cultos especiais fora de domingo e quarta","go('evento')"):"")+(canEsc()?lin("lista","Checklist por função","O que cada função faz antes do culto","go('check')"):""))
+    +g("Pessoas",lin("reunioes","Equipe","Ministérios, funções e treinamento","go('equipe')")+lin("ok","Participação","Quantas vezes cada pessoa serviu","go('partic','adm')")+lin("perfil","Aniversariantes","Próximos 30 dias","go('niver')")+(ad?lin("chave","Código de convite","Quem pode se cadastrar","go('convite')"):"")+lin("fala","Sugestões recebidas","O que a equipe escreveu","go('sugs')"))
+    +(ad?g("Controle",lin("avisos","Quem foi avisado","Registro dos avisos enviados","abrirRegistro()")+(backupCard()?lin("copia","Backup dos dados","Cópia semanal no Drive","go('backup')"):"")):"");
+}
+function vSugs(){return `<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`)}
+function vEquipe(){return `<h2>Equipe</h2>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>${S.members.some(m=>m.sabe)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Sabe fazer</b>, toque nas funções que a pessoa sabe exercer. Na escala, ela só aparece nessas.</p>`:""}`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row" style="flex-wrap:wrap"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${minTxt(m.min)}</span>`}${treinoEd(m)}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="flex:0 0 42%;width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).filter(([k])=>m.role===k||!AREAS[k]||AREAS[k].some(naEscala)).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}${sabeEd(m)}</div>`).join("")+`</div>`}
 function cardConvite(){return ""}
 function cardInstalar(){return ""}
 function cardNovaVersao(){return ""}
