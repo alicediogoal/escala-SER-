@@ -38,7 +38,7 @@ function enfileira(chave, enviar) {
 
 async function carregar() {
   const s = await call("state");
-  const toM = m => ({ id: m.id, name: m.name, phone: m.phone || "", email: m.email || "", birth: m.birth || "", role: m.role, min: m.ministries });
+  const toM = m => ({ id: m.id, name: m.name, phone: m.phone || "", email: m.email || "", birth: m.birth || "", role: m.role, min: m.ministries, sabe: m.sabe });
   if (s.token) { token = s.token; try { localStorage.setItem(TK, token); } catch (e) {} }   // login renovado sozinho
   me = toM(s.me);
   S.members = s.members.map(m => m.id === me.id ? me : toM(m));
@@ -417,6 +417,11 @@ async function setMin(id, k, on) {
   const s = new Set(m.min); on ? s.add(k) : s.delete(k);
   if (![...s].some(minOn)) { alert("A pessoa precisa ter ao menos um ministério."); return R(); }
   try { await call("member.min", { id, ministries: [...s] }); await carregar(); R(); } catch (e) { falha(e); }
+}
+async function setSabe(id, c, on) {   // ADM: o que a pessoa sabe fazer (toques seguidos vão numa gravação só)
+  const m = S.members.find(x => x.id === id); if (!m || !m.sabe) return;
+  m.sabe = m.sabe.filter(x => x !== c).concat(on ? [c] : []); R();
+  try { await enfileira("sabe:" + id, () => call("member.sabe", { id, funcoes: ((S.members.find(x => x.id === id) || m).sabe || []).slice() })); } catch (e) { falha(e); }
 }
 async function savePerfil() {
   const n = pn.value.trim();
