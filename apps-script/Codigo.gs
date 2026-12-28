@@ -35,7 +35,7 @@ const MINS = ["follow", "som", "ilum"];
 const minOn_ = k => Object.keys(CARGOS).some(c => CARGOS[c] === k && naEscala_(c));   // ministério sem função na escala some do cadastro e das reuniões (quem é dele continua guardado)
 // Líder de área (ser-v19): escala, aprova trocas e escreve o checklist só das funções da área dele.
 const AREAS = { lider_story: ["Story"], lider_fv: ["Fotografia", "Vídeo", "Foto e Vídeo"], lider_proj: ["Projeção"], lider_som: ["Técnico de Som"], lider_ilum: ["Técnico de Iluminação"] };
-const ROLES = ["admin", "pastor", "lider", "member", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM
+const ROLES = ["admin", "pastor", "lider", "member", "ver", "inativo"].concat(Object.keys(AREAS));   // inativo = cadastro desativado pelo ADM; ver = entra no app só para ver as escalas finalizadas (ser-v31)
 const NOVAS = ["Ausencias", "Treinos", "Acompanha"];   // tabelas da ser-v20 (no Supabase: rode o ser-v20.sql)
 const NUM = ["id", "membro", "kb", "de", "para"];
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -83,6 +83,7 @@ function route_(r) {
   }
   const me = who_(r.t);
   if (!me) fail_("Sessão inválida. Entre de novo.", 401);
+  if (me.funcao === "ver" && !["state", "push.unsub"].includes(r.a)) fail_("Seu acesso é só para ver as escalas.", 403);   // vale para qualquer ação, também as que forem criadas depois
   switch (r.a) {
     case "state": return state_(me);
     case "avail.set": return locked_(() => availSet_(me, r));
@@ -140,7 +141,9 @@ function fmtBr_(d) { const x = new Date(d + "T12:00:00"); return DIAS[x.getDay()
 function kindOf_(n) { return /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(n) ? "Vídeos" : /\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(n) ? "Áudios" : /\.(png|jpe?g|gif|webp|heic|bmp)$/i.test(n) ? "Imagens" : null; }
 const validDate_ = d => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
 const validEmail_ = e => /^\S+@\S+\.\S+$/.test(String(e || "").trim());
-const ativos_ = mem => mem.filter(m => m.funcao !== "inativo");
+const serveAqui_ = m => m.funcao !== "inativo" && m.funcao !== "ver";   // quem só vê a escala não serve: não é escalado nem avisado
+const ativos_ = mem => mem.filter(serveAqui_);
+const ve_ = m => serveAqui_(m) && m.funcao !== "member";                 // ADM, pastor, líder e líderes de área: veem os dados da equipe
 const minsDe_ = m => String(m.ministerios || "").split(",").filter(x => !/^[a-z]:/.test(x));
 // ser-v27: funções que o ADM marcou que a pessoa sabe fazer. Ficam junto dos ministérios ("follow,f:Projeção"), sem coluna nova. Nada marcado = todas do ministério
 const sabeDe_ = m => String(m.ministerios || "").split(",").filter(x => x.indexOf("f:") === 0).map(x => x.slice(2)).filter(c => CARGOS[c]);
@@ -398,7 +401,7 @@ function proximasDatas_(n, eventos) {
 const horaBr_ = t => { const m = String(t || "").match(/T(\d{2}):(\d{2})/); return m ? m[1] + "h" + (m[2] === "00" ? "" : m[2]) : ""; };
 function notifs_(me, mem, eventos, scale, av) {
   mem = ativos_(mem);
-  const see = me.funcao !== "member", hoje = today_(), amanha = today_(1), fim = today_(14), meus = minsDe_(me), out = [];
+  const see = ve_(me), hoje = today_(), amanha = today_(1), fim = today_(14), meus = minsDe_(me), out = [];
   const seeVagas = see && !AREAS[me.funcao];   // líder de área: vagas da área dele e do ministério dele (como voluntário)
   // 0) convite: o líder (ou a escala automática) sugeriu a pessoa sem ela ter marcado disponibilidade. Vale mesmo em rascunho.
   const convs = {};
@@ -538,7 +541,7 @@ function avisa_(ids, msg, tipo, data) {
   let cota = MailApp.getRemainingDailyQuota();
   ids.forEach(id => {
     const m = mem.find(x => x.id === id);
-    if (!m || m.funcao === "inativo") return;
+    if (!m || !serveAqui_(m)) return;
     const msg = typeof deQuem === "function" ? deQuem(id) : deQuem;
     const p = pushPara_(m.id, msg);
     let st = "via push";
@@ -602,8 +605,22 @@ function avisosRegistro_(me) {   // ADM e líder: quem recebeu e quem viu
 }
 
 // ---------- Estado completo (uma chamada só) ----------
+function stateVer_(me) {   // só vê: escalas finalizadas de hoje em diante, com os nomes de quem serve. Nada mais sai do servidor
+  const hoje = today_(), evs = rows_("Eventos").filter(e => e.data >= hoje), pubs = new Set(evs.filter(e => e.publicado === "1").map(e => e.data));
+  const sc = rows_("Escala").filter(s => pubs.has(s.data)), ac = rows_("Acompanha").filter(x => pubs.has(x.data)), ids = new Set(sc.concat(ac).map(x => x.membro));
+  return {
+    me: { id: me.id, name: me.nome, role: "ver", ministries: minsDe_(me).filter(Boolean) },
+    token: me._exp && me._exp - Date.now() < 15 * 864e5 ? token_(me.id) : undefined,
+    soVer: true, fv: FV_JUNTO,
+    members: rows_("Membros").filter(m => ids.has(m.id)).map(m => ({ id: m.id, name: m.nome, role: "member", ministries: [] })),
+    events: evs.map(e => ({ date: e.data, title: e.titulo, published: pubs.has(e.data), note: "", funcoes: e.funcoes || "", status: {}, scale: Object.fromEntries(sc.filter(s => s.data === e.data).map(s => [s.cargo, s.membro])) })),
+    acompanha: ac.map(x => ({ date: x.data, cargo: x.cargo, membro: x.membro })),
+    notifs: [], recusas: [], trocas: [], reps: [], checklist: {}, treinos: [], mine: [], availability: [], meetings: [], files: [], suggestions: [],
+  };
+}
 function state_(me) {
-  const see = me.funcao !== "member", today = today_(), adm = ["admin", "lider"].includes(me.funcao);
+  if (me.funcao === "ver") return stateVer_(me);
+  const see = ve_(me), today = today_(), adm = ["admin", "lider"].includes(me.funcao);
   const todos = rows_("Membros"), mem = adm ? todos : ativos_(todos), scale = rows_("Escala"), av = rows_("Disponibilidade"), mins = minsDe_(me);
   const evAll = rows_("Eventos");
   const nome = id => (todos.find(m => m.id === id) || {}).nome || "";
@@ -615,6 +632,7 @@ function state_(me) {
     token: me._exp && me._exp - Date.now() < 15 * 864e5 ? token_(me.id) : undefined,   // renova o login sozinho
     convite: adm ? (P_().getProperty("CONVITE") || "") : undefined,
     canHol: canHol_(me),
+    soVer: true,   // ser-v31: o servidor já tem o acesso "Só ver"
     fv: FV_JUNTO,   // ser-v24: foto e vídeo juntos no dia comum
     holAuto: true,   // ser-v22: todo arquivo enviado vai sozinho para a pasta do Holyrics
     push: { key: vapid_().pub, aparelhos: rows_("Aparelhos").filter(s => s.membro === me.id).length },
@@ -673,7 +691,7 @@ function eventPut_(me, r) {
   Object.keys(r.scale || {}).forEach(c => {
     if (!CARGOS[c] || !r.scale[c] || !podeCargo_(me, c)) return;
     const m = mem.find(x => x.id === Number(r.scale[c]));
-    if (!m || m.funcao === "inativo" || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
+    if (!m || !serveAqui_(m) || !minsDe_(m).includes(CARGOS[c])) fail_("Pessoa inválida para " + c + ". Atualize o app e tente de novo.", 400);
     const igual = antes.find(s => s.cargo === c && s.membro === m.id), outro = !igual && ehFV_(c) && antes.find(s => ehFV_(s.cargo) && s.membro === m.id);
     const velho = igual || (outro ? Object.assign({}, outro, { cargo: c }) : null);   // separou ou juntou foto e vídeo: a pessoa continua, com a mesma confirmação
     if (!velho && !naEscala_(c)) fail_(c + " não faz mais parte da escala. Atualize o app.", 400);
@@ -737,12 +755,17 @@ function memberRole_(me, r) {
   if (!ROLES.includes(r.role)) fail_("Função inválida", 400);
   if (Number(r.id) === me.id) fail_("Você não pode mudar a sua própria função", 400);
   write_("Membros", rows_("Membros").map(m => m.id === Number(r.id) ? Object.assign(m, { funcao: r.role }) : m));
-  if (r.role === "inativo") {   // desativado: sai das escalas e disponibilidades futuras (as vagas aparecem para o líder)
+  if (r.role === "inativo" || r.role === "ver") {   // desativado ou só vê: sai das escalas e disponibilidades futuras (as vagas aparecem para o líder)
     const hoje = today_(), id = Number(r.id);
     write_("Escala", rows_("Escala").filter(x => !(x.membro === id && x.data >= hoje)));
     write_("Disponibilidade", rows_("Disponibilidade").filter(x => !(x.membro === id && x.data >= hoje)));
     const ac = rows_("Acompanha"), fica = ac.filter(x => !(x.membro === id && x.data >= hoje));
     if (fica.length < ac.length) write_("Acompanha", fica);
+    const tr = rows_("Trocas"); let mt = false;   // trocas em aberto: a que a pessoa pediu acaba; a que ela ia assumir volta a procurar alguém
+    tr.filter(t => t.data >= hoje && (t.status === "aberta" || t.status === "aguardando")).forEach(t => {
+      if (t.de === id) { t.status = "cancelada"; mt = true; } else if (t.para === id) { t.para = ""; t.status = "aberta"; mt = true; }
+    });
+    if (mt) write_("Trocas", tr);
   }
   return true;
 }
@@ -923,7 +946,7 @@ function escalaResponder_(me, r) {
 
 // ---------- Troca de escala: quem está escalado pede, alguém do ministério assume, o líder aprova ----------
 function podeAssumir_(me, t, scale) {
-  return me.funcao !== "inativo" && me.id !== t.de && serve_(me, t.cargo) && !ausente_(me.id, t.data) && !emTreino_(me.id, t.cargo) && !scale.some(s => s.data === t.data && s.membro === me.id);
+  return serveAqui_(me) && me.id !== t.de && serve_(me, t.cargo) && !ausente_(me.id, t.data) && !emTreino_(me.id, t.cargo) && !scale.some(s => s.data === t.data && s.membro === me.id);
 }
 function trocaPedir_(me, r) {
   const d = r.date, c = r.cargo, all = rows_("Escala");
@@ -1026,7 +1049,7 @@ function ausenciaAdd_(me, r) {
   const av = rows_("Disponibilidade"), fica = av.filter(a => !dentro(a));
   if (fica.length < av.length) write_("Disponibilidade", fica);   // as datas do período deixam de contar como disponíveis
   // já estava na escala nestes dias: o app pergunta se quer sair (nada sai sozinho)
-  const evs = rows_("Eventos"), ve = me.funcao !== "member";
+  const evs = rows_("Eventos"), ve = ve_(me);
   const datas = rows_("Escala").filter(x => dentro(x) && (ve || x.status === "pendente" || evs.some(e => e.data === x.data && e.publicado === "1")))
     .concat(rows_("Acompanha").filter(x => dentro(x) && (ve || evs.some(e => e.data === x.data && e.publicado === "1")))).map(x => x.data);
   return { id, escalado: [...new Set(datas)].sort() };
@@ -1181,7 +1204,7 @@ function restaurarBackup() {
 
 // ---------- Contagem de participação no mês (escalas finalizadas) ----------
 function participacao_(me, r) {
-  const mes = /^\d{4}-\d{2}$/.test(r.mes || "") ? r.mes : today_().slice(0, 7), see = me.funcao !== "member";
+  const mes = /^\d{4}-\d{2}$/.test(r.mes || "") ? r.mes : today_().slice(0, 7), see = ve_(me);
   const pubs = new Set(rows_("Eventos").filter(e => e.publicado === "1" && e.data.slice(0, 7) === mes).map(e => e.data));
   const sc = rows_("Escala").filter(s => pubs.has(s.data)), rec = rows_("Recusas").filter(x => x.data.slice(0, 7) === mes), hoje = today_();
   const acomp = rows_("Acompanha").filter(x => pubs.has(x.data));
@@ -1339,7 +1362,7 @@ function remind_(offset, kind) {
   const link = P_().getProperty("APP_URL");
   Object.keys(por).forEach(id => {
     const m = mem.find(x => x.id === Number(id));
-    if (!m || m.funcao === "inativo") return;
+    if (!m || !serveAqui_(m)) return;
     if (sent.some(x => x.data === date && x.membro === m.id && x.tipo === kind)) return;
     const quando = kind === "D-1" ? "amanhã" : "hoje", chave = "lembrete:" + kind + ":" + date;
     const reg = (email, push, tit) => add_("Avisos", { chave, membro: m.id, tipo: "lembrete", data: date, titulo: tit || (kind === "D-1" ? "Lembrete: amanhã" : "Lembrete: hoje"), criado: nowStr_(), email, visto: "", push });

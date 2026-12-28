@@ -187,14 +187,16 @@ const fmt=k=>esc(fmtTxt(k));
 const semCulto=d=>(S.funcs||{})[d]==="nenhum";
 const precisa=d=>{const f=(S.funcs||{})[d]||"";if(f==="nenhum")return[];const l=listaF(d),at=doDia(d);return ORD.filter(i=>naEscala(CARGOS[i][0])?at.includes(i)&&(!l.length||l.includes(CARGOS[i][0])):(S.scale[d]||{})[i])};
 const wa=(p,t)=>"https://wa.me/"+(p?"55"+p:"")+"?text="+encodeURIComponent(t);
-const ROLES={admin:"ADM",pastor:"Pastor",lider:"Líder",lider_story:"Líder de Story",lider_fv:"Líder de Foto e Vídeo",lider_proj:"Líder de Projeção",lider_som:"Líder de Som",lider_ilum:"Líder de Iluminação",member:"Membro",inativo:"Desativado"};
+const ROLES={admin:"ADM",pastor:"Pastor",lider:"Líder",lider_story:"Líder de Story",lider_fv:"Líder de Foto e Vídeo",lider_proj:"Líder de Projeção",lider_som:"Líder de Som",lider_ilum:"Líder de Iluminação",member:"Membro",ver:"Só ver",inativo:"Desativado"};
 // líder de área (ser-v19): escala, aprova trocas e escreve o checklist só destas funções
 const AREAS={lider_story:["Story"],lider_fv:["Fotografia","Vídeo","Foto e Vídeo"],lider_proj:["Projeção"],lider_som:["Técnico de Som"],lider_ilum:["Técnico de Iluminação"]};
 let reg="";
 const areaTxt=()=>baseFV(AREAS[me.role]).join(" e ");
 const isAdm=()=>me&&me.role==="admin";
 const canEdit=()=>me&&(me.role==="admin"||me.role==="lider");
-const canSee=()=>me&&me.role!=="member";
+const soVe=()=>!!me&&me.role==="ver";   // ser-v31: entra só para ver as escalas finalizadas (o servidor também recusa qualquer alteração)
+const serveAqui=x=>x.role!=="inativo"&&x.role!=="ver";
+const canSee=()=>me&&me.role!=="member"&&!soVe();
 const liderArea=()=>!!(me&&AREAS[me.role]&&AREAS[me.role].some(naEscala));
 const podeCargo=c=>canEdit()||(liderArea()&&AREAS[me.role].includes(c));   // c = nome da função
 const podeI=i=>podeCargo(CARGOS[i][0]);
@@ -204,7 +206,7 @@ const sabeF=(x,c)=>{const k=c=>(CARGOS.find(y=>y[0]===c)||[])[1],l=(x.sabe||[]).
 const serveF=(x,i)=>x.min.includes(CARGOS[i][1])&&sabeF(x,CARGOS[i][0]);
 const fsDe=x=>{const l=CARGOS.filter(([c,k])=>c!==FV&&naEscala(c)&&x.min.includes(k));return l.filter(([,k])=>l.filter(y=>y[1]===k).length>1).map(([c])=>c)};   // só ministério com mais de uma função
 const sabeTxt=x=>(x.sabe||[]).filter(c=>fsDe(x).includes(c)).join(", ");
-const eligible=(i,d)=>S.members.filter(x=>x.role!=="inativo"&&serveF(x,i)&&!emTreino(x.id,CARGOS[i][0])&&(S.avail[x.id]||[]).includes(d));
+const eligible=(i,d)=>S.members.filter(x=>serveAqui(x)&&serveF(x,i)&&!emTreino(x.id,CARGOS[i][0])&&(S.avail[x.id]||[]).includes(d));
 // ser-v20: período de ausência e treinamento (S.v20 = o servidor já tem as novidades)
 const ausente=(id,d)=>(S.ausencias||[]).some(a=>a.membro===id&&a.ini<=d&&d<=a.fim);
 const emTreino=(id,c)=>(S.treinos||[]).some(t=>t.membro===id&&(t.cargo===c||(c===FV&&FVS.includes(t.cargo))));
@@ -245,18 +247,18 @@ function doReg(){const n=rn.value.trim(),m=[...document.querySelectorAll(".rm:ch
 function setRole(id,r){const m=S.members.find(x=>x.id===id);if(m){m.role=r;save();R()}}
 function minEd(m){return `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">${MINS_ON.map(([k,v])=>`<label class="muted" style="display:flex;gap:5px;align-items:center"><input type="checkbox" style="width:20px;height:20px;min-height:0;margin:0" ${m.min.includes(k)?"checked":""} onchange="setMin(${m.id},'${k}',this.checked)">${v}</label>`).join("")}</div>`}
 function sabeEd(m){
-  const l=fsDe(m);if(!m.sabe||m.role==="inativo"||!l.length)return"";
+  const l=fsDe(m);if(!m.sabe||!serveAqui(m)||!l.length)return"";
   if(!isAdm())return sabeTxt(m)?`<div class="sb muted">Sabe fazer: ${sabeTxt(m)}</div>`:"";
   return `<div class="sb"><span class="muted">Sabe fazer${sabeTxt(m)?"":": <b>nada marcado, aparece em todas</b>"}</span><div>${l.map(c=>{const on=m.sabe.includes(c);return `<button class="sf${on?" on":""}" aria-pressed="${on}" onclick="setSabe(${m.id},'${c}',${!on})">${on?"✓ ":""}${c}</button>`}).join("")}</div></div>`;
 }
 // ser-v30: fora da escala automática (a pessoa continua no app e pode ser escolhida à mão). m.foraAuto só vem do servidor novo
 function autoEd(m){
-  if(m.foraAuto===undefined)return"";
+  if(m.foraAuto===undefined||m.role==="ver")return"";
   if(!isAdm())return m.foraAuto&&m.role!=="inativo"?`<div class="sb muted">Fora da escala automática</div>`:"";
   if(m.role==="inativo")return `<div class="sb"><span class="muted">Pode voltar a entrar no app sem cair na escala automática.</span><div><button class="sf" onclick="reativaFora(${m.id},this)">Reativar fora da automática</button></div></div>`;
   return `<div class="sb" role="group" aria-label="Escala automática: ${esc(m.name)}"><span class="muted">Escala automática</span><div>${[[true,"Entra"],[false,"Não entra"]].map(([v,t])=>{const on=v===!m.foraAuto;return `<button class="sf${on?" on":""}" aria-pressed="${on}" onclick="setAuto(${m.id},${v})">${on?"✓ ":""}${t}</button>`}).join("")}</div></div>`;
 }
-const foraTxt=()=>{const l=S.members.filter(m=>m.foraAuto&&m.role!=="inativo").map(m=>esc(m.name)).sort((a,b)=>a.localeCompare(b));return l.length?`<p class="muted" style="margin:0 0 10px">Fora da automática: ${l.join(", ")}.</p>`:""};
+const foraTxt=()=>{const l=S.members.filter(m=>m.foraAuto&&serveAqui(m)).map(m=>esc(m.name)).sort((a,b)=>a.localeCompare(b));return l.length?`<p class="muted" style="margin:0 0 10px">Fora da automática: ${l.join(", ")}.</p>`:""};
 function setAuto(id,v){const m=S.members.find(x=>x.id===id);if(m){m.foraAuto=!v;save();R()}}
 function reativaFora(id){const m=S.members.find(x=>x.id===id);if(m){m.foraAuto=true;m.role="member";save();R()}}
 function setSabe(id,c,on){const m=S.members.find(x=>x.id===id);m.sabe=(m.sabe||[]).filter(x=>x!==c).concat(on?[c]:[]);save();R()}
@@ -301,7 +303,9 @@ function telaDe(t){
   if(SO_VE.includes(t)&&!canSee())t="inicio";
   return t;
 }
+function vSoVe(){return `<div class="cab"><div style="display:flex;align-items:center;gap:10px;padding:8px 16px"><img src="logo.svg" alt="Ser" width="40" height="40" style="background:#0B4A4F;border-radius:12px;padding:4px"><b class="hd" style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(me.name)}</b><button style="padding:0 0 0 14px" onclick="logout()">Sair</button></div></div><main>${cardNovaVersao()||cardInstalar(true)}${vFinais()}</main>`}
 function shell(){
+  if(soVe()){tab="inicio";return vSoVe()}
   tab=telaDe(tab);
   const v={registro:vRegistro,avisos:vAvisos,inicio:vInicio,minha:vMinha,escala:vEscala,mes:vMes,datas:vDatas,arquivos:vArquivos,reunioes:vReunioes,finais:vFinais,mais:vMais,adm:vAdm,partic:partView,perfil:vPerfil,sugestao:vSugestao,notif:()=>`<h2>Notificações</h2>`+pushCard(),conf:()=>`<h2>Confirmações</h2>`+(painelConf()||`<div class="card muted">Ainda não há ninguém escalado nos próximos cultos.</div>`),evento:()=>`<h2>Eventos atípicos</h2>`+(canEdit()?evForm():""),check:()=>canEsc()?ckEditor():"",equipe:vEquipe,niver,convite:()=>canEdit()?cardConvite():"",sugs:vSugs,backup:backupCard}[tab]();
   if(tab==="inicio")return `<main class="ini">${v}</main>`;
@@ -620,7 +624,7 @@ const sitDisp=(id,d)=>ausente(id,d)?"ausente":dispEm(id,d)?"":recusouEm(id,d)?"a
 let dispAb=true;
 function cardDisp(d){
   const ix=precisa(d).filter(i=>podeI(i)&&naEscala(CARGOS[i][0])),sc=S.scale[d]||{};
-  const l=S.members.filter(m=>m.role!=="inativo"&&(ix.some(i=>serveF(m,i))||ix.some(i=>sc[i]===m.id))).sort((a,b)=>a.name.localeCompare(b.name));if(!l.length)return"";
+  const l=S.members.filter(m=>serveAqui(m)&&(ix.some(i=>serveF(m,i))||ix.some(i=>sc[i]===m.id))).sort((a,b)=>a.name.localeCompare(b.name));if(!l.length)return"";
   const s=l.map(m=>[m,sitDisp(m.id,d)]),cg=id=>Object.keys(sc).filter(i=>sc[i]===id).map(i=>CARGOS[i][0]).join(", ");
   const G=[["ok","Marcaram disponibilidade",x=>!x],["","Não marcaram",x=>x==="não marcou"],["no","Não vão poder",x=>x&&x!=="não marcou"]].map(([k,t,f])=>[k,t,s.filter(([,x])=>f(x))]);
   return `<details class="card" id="dispd"${dispAb?" open":""} ontoggle="dispAb=this.open"><summary class="ck"><span style="flex:1"><b class="hd" style="font-weight:600">Quem está disponível</b><br><span class="muted">${G[0][2].length} de ${l.length} marcaram este dia</span></span>${ico("seta")}</summary>`
@@ -631,7 +635,7 @@ const avat=(n,k)=>{const p=n.trim().split(/\s+/);return `<span class="av ${k||""
 function pessoasDe(i){
   const [c]=CARGOS[i],sc=S.scale[day]||{},cur=S.members.find(x=>x.id===sc[i]),o={ok:[],"":[],no:[]};
   if(!naEscala(c))return{c,cur,o:cur?{ok:[],"":[[cur,""]],no:[]}:o};   // função fora da escala: só dá para manter ou tirar quem já estava
-  S.members.filter(x=>x===cur||(x.role!=="inativo"&&serveF(x,i))).sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>{
+  S.members.filter(x=>x===cur||(serveAqui(x)&&serveF(x,i))).sort((a,b)=>a.name.localeCompare(b.name)).forEach(x=>{
     const s=sitDisp(x.id,day),tr=emTreino(x.id,c);
     if(x!==cur&&(s==="ausente"||tr))o.no.push([x,s==="ausente"?"Avisou que não pode":"Em treinamento nesta função",1]);else o[!s?"ok":s==="não marcou"?"":"no"].push([x,[s?cap(s)+(x===cur?"":" · recebe convite"):"",x.foraAuto?"Fora da automática":""].filter(Boolean).join(" · ")])});
   return{c,cur,o};
@@ -720,13 +724,13 @@ function pub(){S.pub[day]=!S.pub[day];save();R()}
 // ---- em treinamento (ser-v20): acompanha o titular sem ocupar a vaga ----
 function linhaAcomp(d,c){const m=acompDe(d,c);return m?`<br><span class="muted" style="font-weight:400">+ ${esc(m.name)} (em treinamento)</span>`:""}
 function selAcomp(i){
-  const c=CARGOS[i][0],sc=S.scale[day]||{},cur=acompDe(day,c),l=S.members.filter(x=>x.role!=="inativo"&&naEscala(c)&&emTreino(x.id,c));
+  const c=CARGOS[i][0],sc=S.scale[day]||{},cur=acompDe(day,c),l=S.members.filter(x=>serveAqui(x)&&naEscala(c)&&emTreino(x.id,c));
   if(!l.length&&!cur)return"";
   const no=x=>x!==cur&&(ausente(x.id,day)?"ausente":Object.values(sc).includes(x.id)||(S.acompanha||[]).some(y=>y.date===day&&y.membro===x.id)?"já está na escala":"");
   return `<div class="row" style="padding-left:14px"><label for="ac${i}" class="muted">↳ Em treinamento</label><select id="ac${i}" onchange="setAcomp(${i},this.value)"><option value="">Ninguém</option>${(cur&&!l.includes(cur)?[cur,...l]:l).map(x=>{const n=no(x);return `<option value="${x.id}" ${x===cur?"selected":""} ${n?"disabled":""}>${esc(x.name)}${n?" ("+n+")":(S.avail[x.id]||[]).includes(day)?"":" (não marcou disponibilidade)"}</option>`}).join("")}</select></div>`;
 }
 function treinoEd(m){
-  if(!S.v20||m.role==="inativo")return"";
+  if(!S.v20||!serveAqui(m))return"";
   const cs=CARGOS.filter(([c,k])=>c!==FV&&naEscala(c)&&m.min.includes(k)&&podeCargo(c)),on=CARGOS.filter(([c])=>c!==FV&&naEscala(c)&&emTreino(m.id,c)).map(([c])=>c);
   if(!cs.length)return on.length?`<br><span class="muted">Em treinamento: ${esc(on.join(", "))}</span>`:"";
   return `<details style="margin-top:6px;width:0;min-width:100%"><summary class="muted">Em treinamento${on.length?": <b>"+esc(on.join(", "))+"</b>":""}</summary><p class="muted" style="margin:4px 0">Marque as funções que a pessoa ainda está aprendendo. Nelas, ela só entra como acompanhante. Desmarque quando já puder servir sozinha.</p>${cs.map(([c],i)=>`<div class="chk"><input type="checkbox" id="tr${m.id}_${i}" ${on.includes(c)?"checked":""} onchange="setTreino(${m.id},'${c}',this.checked)"><label for="tr${m.id}_${i}">${c}</label></div>`).join("")}</details>`;
@@ -876,10 +880,10 @@ function toHol(id){const f=S.files.find(x=>x.id===id);if(f){f.hol="fila";save();
 let finMes="";
 function vFinais(){
   const l=days.filter(d=>S.pub[d]&&!semCulto(d)),ms=[...new Set(l.map(mesDe))];
-  let h=`<h2>Escalas finalizadas</h2>`;
+  let h=`<h2>${soVe()?"Escalas":"Escalas finalizadas"}</h2>`;
   if(!l.length)return h+`<div class="card muted">Ainda não há escala finalizada. Quando o líder finalizar, ela aparece aqui.</div>`;
   if(!ms.includes(finMes))finMes=ms[0];
-  h+=`<div class="chips">${ms.map(m=>`<button class="chip ${m===finMes?"on":""}" onclick="finMes='${m}';R()">${nomeMes(m)}</button>`).join("")}</div><button class="btn gold block" style="margin-bottom:14px" onclick="imagemMes('${finMes}',this)">Gerar imagem do mês</button>`;
+  h+=`<div class="chips">${ms.map(m=>`<button class="chip ${m===finMes?"on":""}" onclick="finMes='${m}';R()">${nomeMes(m)}</button>`).join("")}</div>${soVe()?"":`<button class="btn gold block" style="margin-bottom:14px" onclick="imagemMes('${finMes}',this)">Gerar imagem do mês</button>`}`;
   return h+l.filter(d=>mesDe(d)===finMes).map(d=>{const dt=new Date(d+"T12:00:00"),t=evTitle(d),sc=S.scale[d]||{},eu=meusIdx(d).length||meuTreino(d).length;
     return `<div class="card fz${eu?" eu":""}"><div class="fd"><span class="dt"><b>${dt.getDate()}</b>${NM[dt.getMonth()].slice(0,3)}</span><span style="flex:1;min-width:0"><b class="hd">${cap(dt.toLocaleDateString("pt-BR",{weekday:"long"}))}</b>${t?`<br><span class="muted">${esc(t)}</span>`:""}</span>${eu?`<span class="tag">Você serve</span>`:""}</div><div class="eq">${precisa(d).map(i=>{const c=CARGOS[i][0],m=S.members.find(x=>x.id===sc[i]);return `<div><span class="ico">${ico(c,21)}</span><span class="nm"><b style="font-weight:600">${m?esc(m.name):"Vaga aberta"}</b><br><span class="muted">${c}</span>${linhaAcomp(d,c)}</span></div>`}).join("")}</div>${S.notes[d]?`<p class="muted" style="margin:12px 0 0;overflow-wrap:anywhere">Observação: ${esc(S.notes[d])}</p>`:""}</div>`}).join("");
 }
@@ -913,7 +917,7 @@ function vAdm(){
     +(ad?g("Controle",lin("avisos","Quem foi avisado","Registro dos avisos enviados","abrirRegistro()")+(backupCard()?lin("copia","Backup dos dados","Cópia semanal no Drive","go('backup')"):"")):"");
 }
 function vSugs(){return `<h3>Sugestões recebidas</h3>`+(S.sugs.length?`<div class="card">`+S.sugs.slice().reverse().map(s=>`<div class="row"><span>${esc(s.text)}<br><span class="muted">${s.by?esc(s.by):"Anônimo"}</span></span></div>`).join("")+`</div>`:`<div class="card muted">Nenhuma sugestão ainda.</div>`)}
-function vEquipe(){return `<h2>Equipe</h2>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>${S.members.some(m=>m.sabe)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Sabe fazer</b>, toque nas funções que a pessoa sabe exercer. Na escala, ela só aparece nessas.</p>`:""}${S.members.some(m=>m.foraAuto!==undefined)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Escala automática</b>, quem está em <b>Não entra</b> continua usando o app e você ainda pode escolher essa pessoa à mão.</p>`:""}`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row" style="flex-wrap:wrap"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${minTxt(m.min)}</span>`}${treinoEd(m)}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="flex:0 0 42%;width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).filter(([k])=>m.role===k||!AREAS[k]||AREAS[k].some(naEscala)).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}${sabeEd(m)}${autoEd(m)}</div>`).join("")+`</div>`}
+function vEquipe(){return `<h2>Equipe</h2>${isAdm()?`<p class="muted" style="margin:-4px 0 8px">Para tirar alguém da equipe, escolha <b>Desativado</b>: a pessoa não entra mais no app e não recebe avisos. Dá para reativar depois.</p>${S.soVer?`<p class="muted" style="margin:-4px 0 8px"><b>Só ver</b>: a pessoa entra no app e vê as escalas finalizadas. Não marca nada, não envia arquivos, não é escalada e não recebe avisos.</p>`:""}${S.members.some(m=>m.sabe)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Sabe fazer</b>, toque nas funções que a pessoa sabe exercer. Na escala, ela só aparece nessas.</p>`:""}${S.members.some(m=>m.foraAuto!==undefined)?`<p class="muted" style="margin:-4px 0 8px">Em <b>Escala automática</b>, quem está em <b>Não entra</b> continua usando o app e você ainda pode escolher essa pessoa à mão.</p>`:""}`:""}<div class="card">`+S.members.slice().sort((a,b)=>(a.role==="inativo")-(b.role==="inativo")).map(m=>`<div class="row" style="flex-wrap:wrap"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(m.name)}<br><span class="muted">${m.phone}${m.email?" · "+esc(m.email):""}</span>${canEdit()?minEd(m):`<br><span class="muted">${minTxt(m.min)}</span>`}${treinoEd(m)}</span>${isAdm()&&m.id!==me.id?`<select aria-label="Função de ${esc(m.name)}" style="flex:0 0 42%;width:42%" onchange="setRole(${m.id},this.value)">${Object.entries(ROLES).filter(([k])=>m.role===k||(k==="ver"?S.soVer:!AREAS[k]||AREAS[k].some(naEscala))).map(([k,v])=>`<option value="${k}" ${m.role===k?"selected":""}>${v}</option>`).join("")}</select>`:`<span class="tag">${ROLES[m.role]||"Membro"}</span>`}${sabeEd(m)}${autoEd(m)}</div>`).join("")+`</div>`}
 function cardConvite(){return ""}
 function cardInstalar(){return ""}
 function cardNovaVersao(){return ""}

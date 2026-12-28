@@ -69,10 +69,11 @@ async function carregar(vale) {   // vale: se devolver false, a tela mudou enqua
   S.avail[me.id] = s.mine;
   if (FILA.disp && FILA.disp.vai && antes) { S.avail[me.id] = antes.av; S.ausencias = S.ausencias.filter(a => a.membro !== me.id).concat(antes.aus); }   // ainda gravando os dias: a tela não volta atrás
   S.convite = s.convite;
+  S.soVer = !!s.soVer;   // servidor já atualizado para a ser-v31
   S.canHol = !!s.canHol; S.holAuto = !!s.holAuto; S.notifs = s.notifs || []; S.push = s.push || null;
   // Convite antes de a escala ser finalizada: o servidor só manda o aviso. Aqui ele entra na escala da pessoa, para aparecer no topo do Início.
   // Depois do "Confirmar" o aviso some do servidor; quem lembra até a escala ser finalizada é o próprio celular.
-  if (!canSee()) {
+  if (!canSee() && !soVe()) {
     const poe = (d, l, st) => l.forEach(c => {
       const i = cargoIdx(c), sc = S.scale[d] = S.scale[d] || {}, es = S.status[d] = S.status[d] || {};
       if (i >= 0 && !sc[i]) { sc[i] = me.id; es[i] = st; }
@@ -436,6 +437,7 @@ async function delEv(d) { try { await call("event.del", { date: d }); await carr
 async function setRole(id, r) {
   const m = S.members.find(x => x.id === id);
   if (r === "inativo" && !confirm("Desativar " + (m ? m.name : "esta pessoa") + "? Ela não consegue mais entrar no app e não recebe avisos. Dá para reativar depois.")) return R();
+  if (r === "ver" && !confirm((m ? m.name : "Esta pessoa") + " vai só ver as escalas. Sai das próximas escalas em que estiver, perde as disponibilidades marcadas e não recebe avisos. Dá para mudar depois.")) return R();
   try { await call("member.role", { id, role: r }); await carregar(); R(); } catch (e) { falha(e); } }
 async function setMin(id, k, on) {
   const m = S.members.find(x => x.id === id); if (!m) return;
