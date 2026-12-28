@@ -40,7 +40,7 @@ async function carregar(vale) {   // vale: se devolver false, a tela mudou enqua
   const s = await call("state");
   if (vale && !vale()) return;
   const antes = me && { av: S.avail[me.id] || [], aus: (S.ausencias || []).filter(a => a.membro === me.id) };
-  const toM = m => ({ id: m.id, name: m.name, phone: m.phone || "", email: m.email || "", birth: m.birth || "", role: m.role, min: m.ministries, sabe: m.sabe });
+  const toM = m => ({ id: m.id, name: m.name, phone: m.phone || "", email: m.email || "", birth: m.birth || "", role: m.role, min: m.ministries, sabe: m.sabe, foraAuto: m.foraAuto });
   if (s.token) { token = s.token; try { localStorage.setItem(TK, token); } catch (e) {} }   // login renovado sozinho
   me = toM(s.me);
   S.members = s.members.map(m => m.id === me.id ? me : toM(m));
@@ -447,6 +447,19 @@ async function setSabe(id, c, on) {   // ADM: o que a pessoa sabe fazer (toques 
   const m = S.members.find(x => x.id === id); if (!m || !m.sabe) return;
   m.sabe = m.sabe.filter(x => x !== c).concat(on ? [c] : []); R();
   try { await enfileira("sabe:" + id, () => call("member.sabe", { id, funcoes: ((S.members.find(x => x.id === id) || m).sabe || []).slice() })); } catch (e) { falha(e); }
+}
+async function setAuto(id, v) {   // ADM: entra ou não na escala automática
+  const m = S.members.find(x => x.id === id); if (!m) return;
+  m.foraAuto = !v; R();
+  try { await enfileira("auto:" + id, () => call("member.auto", { id, entra: !(S.members.find(x => x.id === id) || m).foraAuto })); } catch (e) { falha(e); }
+}
+async function reativaFora(id, btn) {   // tira da automática ANTES de reativar, para não cair na escala no intervalo
+  if (busy) return;
+  const m = S.members.find(x => x.id === id);
+  if (!m || !confirm("Reativar " + m.name + " como Membro? A pessoa volta a entrar no app e a receber avisos, mas fica fora da escala automática.")) return;
+  busy = true; trava(btn, "Reativando...");
+  try { await call("member.auto", { id, entra: false }); await call("member.role", { id, role: "member" }); await carregar(); } catch (e) { falha(e); }
+  finally { busy = false; R(); }
 }
 async function savePerfil() {
   const n = pn.value.trim();
