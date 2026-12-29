@@ -272,7 +272,7 @@ function vPerfil(){return `<h2>Meu perfil</h2><div class="sw"><label for="pn">No
 function savePerfil(){const n=pn.value.trim();if(!n)return alert("Informe o nome.");if(pe.value&&!/^\S+@\S+\.\S+$/.test(pe.value))return alert("E-mail inválido.");Object.assign(me,{name:n,birth:pb.value,email:pe.value.trim()});save();alert("Perfil salvo.");R()}
 function niver(){const t=new Date();t.setHours(0,0,0,0);const l=S.members.filter(m=>m.birth).map(m=>{const[,mo,d]=m.birth.split("-").map(Number);let n=new Date(t.getFullYear(),mo-1,d);if(n<t)n=new Date(t.getFullYear()+1,mo-1,d);return{m,n,dias:Math.round((n-t)/864e5)}}).filter(x=>x.dias<=30).sort((a,b)=>a.dias-b.dias);return `<h3>Aniversariantes dos próximos 30 dias</h3>`+(l.length?`<div class="card">`+l.map(x=>`<div class="row"><span>${esc(x.m.name)}</span><span class="muted">${x.dias===0?"Hoje":x.n.toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})}</span></div>`).join("")+`</div>`:`<div class="card muted">Nenhum aniversário nos próximos 30 dias.</div>`)}
 // ícones: Lucide (licença ISC, gratuita)
-const ICO={"inicio":'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+const ICO={"baixar":'<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',"inicio":'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 "escala":'<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/>',
 "datas":'<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="m9 15 2 2 4-4"/>',
 "arquivos":'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
@@ -905,7 +905,7 @@ function vMais(){
   return `<h2>Mais</h2><p style="margin:0 0 14px"><b>${esc(me.name)}</b><br><span class="muted">${ROLES[me.role]}</span></p>`+cardNovaVersao()
     +lin("reunioes","Reuniões",proxReuniao(),"go('reunioes')")+lin("escala","Escalas finalizadas","A equipe de cada culto e a imagem do mês","go('finais','mais')")+lin("ok","Participação","Quantas vezes "+(canSee()?"cada pessoa serviu":"você serviu"),"go('partic','mais')")
     +lin("avisos","Notificações no celular","Ativar, testar ou desativar","go('notif','mais')")+lin("perfil","Meu perfil","Nome, e-mail e nascimento","go('perfil')")+lin("fala","Caixa de sugestões","Conte o que podemos melhorar","go('sugestao')")
-    +cardInstalar(false)+`<button class="btn ghost block" style="margin-top:14px" onclick="logout()">Sair</button>`;
+    +lin("baixar","Baixar o aplicativo","Para Android, iPhone e computador","location.href='baixar.html'")+cardInstalar(false)+`<button class="btn ghost block" style="margin-top:14px" onclick="logout()">Sair</button>`;
 }
 function vSugestao(){return `<h2>Caixa de sugestões</h2><div class="sw"><label for="sg">Sua sugestão</label><textarea id="sg" rows="3" placeholder="O que podemos melhorar?"></textarea>
   <div class="chk"><input id="an" type="checkbox"><label for="an">Enviar sem identificação</label></div><button class="btn block" onclick="addSg()">Enviar sugestão</button></div>`}

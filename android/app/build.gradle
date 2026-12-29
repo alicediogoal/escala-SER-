@@ -1,0 +1,37 @@
+plugins { id "com.android.application" version "8.13.0" }
+
+// Chave de assinatura: fica fora do repositório (que é público).
+// Aponte SER_CHAVE para o arquivo chave.properties ao gerar o app.
+def chave = new Properties()
+def arq = System.getenv("SER_CHAVE")
+if (arq) new File(arq).withInputStream { chave.load(it) }
+
+android {
+    namespace "io.github.alicediogoal.ser"
+    compileSdk 36
+    defaultConfig {
+        applicationId "io.github.alicediogoal.ser"
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+    signingConfigs {
+        if (arq) release {
+            storeFile new File(new File(arq).parentFile, chave.arquivo)
+            storePassword chave.senha
+            keyAlias chave.nome
+            keyPassword chave.senha
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (arq) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+}
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.7.0" }

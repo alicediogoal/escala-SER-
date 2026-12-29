@@ -62,3 +62,11 @@ Sistema de escala, cadastro e lembretes automáticos por e-mail para equipes de 
 4. **Instalação no Celular (PWA):**
    - **Android (Chrome):** Acesse o link no navegador, toque no menu de 3 pontos no canto superior direito e selecione **Instalar aplicativo** (ou **Adicionar à tela inicial**).
    - **iPhone (Safari):** Acesse o link, toque no ícone de **Compartilhar** e escolha **Adicionar à Tela de Início**.
+
+---
+
+## 📲 Aplicativo para baixar (Android)
+
+- O arquivo pronto fica em `docs/ser.apk` e as pessoas baixam em `baixar.html`. Ele abre a mesma página do Ser, então as atualizações da pasta `docs` chegam sozinhas.
+- O projeto fica em `android/`. Para gerar de novo: `SER_CHAVE=/caminho/chave.properties gradle assembleRelease` (aumente o `versionCode`).
+- A chave de assinatura **não** fica neste repositório. Sem ela não dá para atualizar o aplicativo já instalado.
