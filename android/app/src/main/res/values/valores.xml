@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="petroleo">#0B4A4F</color>
+    <string name="endereco" translatable="false">https://alicediogoal.github.io/escala-SER-/</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://alicediogoal.github.io\"}}]</string>
+    <style name="Tema" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/petroleo</item>
+        <item name="android:statusBarColor">@color/petroleo</item>
+        <item name="android:navigationBarColor">@color/petroleo</item>
+    </style>
+</resources>

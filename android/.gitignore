@@ -1,0 +1,7 @@
+# A chave de assinatura e a senha NUNCA vão para o GitHub
+*.keystore
+*.jks
+chave.properties
+local.properties
+.gradle/
+build/

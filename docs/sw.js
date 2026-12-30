@@ -1,12 +1,12 @@
 // Guarda a casca do app para abrir sem internet e mostra as notificações no celular.
 // Chamadas ao servidor nunca passam pelo cache.
-const V = "ser-v31";
+const V = "ser-v32";
 const SHELL = ["./", "index.html", "api.js", "config.js", "manifest.webmanifest", "icon-180.png", "icon-512.png", "icon-badge.png", "logo-ser.png", "logo.svg"];
 self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin) return;
+  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.endsWith(".apk")) return;   // o aplicativo para baixar não vai para o cache
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); }
     return r;

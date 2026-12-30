@@ -120,7 +120,7 @@ window.addEventListener("appinstalled", () => { pedidoInstalar = null; if (me) R
 cardInstalar = inicio => {
   if (!pedidoInstalar || instalado()) return "";
   if (inicio) { let nao = 0; try { nao = Number(localStorage.getItem("ser_inst_nao") || 0); } catch (e) {} if (Date.now() - nao < 14 * 864e5) return ""; }
-  return `<div class="aviso" style="border-left-color:var(--au)"><h4>Instale o Ser no celular</h4><p>Ele fica com ícone na tela inicial e abre como um app, mais rápido.</p><div class="acts"><button class="btn sm gold" onclick="instalarApp()">Instalar o Ser</button>${inicio ? `<button class="btn sm ghost" onclick="try{localStorage.setItem('ser_inst_nao',Date.now())}catch(e){};R()">Agora não</button>` : ""}</div></div>`;
+  return `<div class="aviso" style="border-left-color:var(--au)"><h4>Instale o Ser no celular</h4><p>Ele fica com ícone na tela inicial e abre como um app, mais rápido.</p><div class="acts"><button class="btn sm gold" onclick="instalarApp()">Instalar o Ser</button>${/android/i.test(navigator.userAgent) ? `<a class="btn sm ghost" href="baixar.html">Baixar o aplicativo</a>` : ""}${inicio ? `<button class="btn sm ghost" onclick="try{localStorage.setItem('ser_inst_nao',Date.now())}catch(e){};R()">Agora não</button>` : ""}</div></div>`;
 };
 async function instalarApp() { const p = pedidoInstalar; if (!p) return; pedidoInstalar = null; try { p.prompt(); await p.userChoice; } catch (e) {} R(); }
 // Código de convite (ADM e líder)
