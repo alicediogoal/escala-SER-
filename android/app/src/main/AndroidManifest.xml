@@ -7,6 +7,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Ser"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:theme="@style/Tema">
         <!-- Diz ao Android que o app e a página são da mesma dona -->
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
@@ -32,6 +33,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="alicediogoal.github.io" android:pathPrefix="/escala-SER-/" />
             </intent-filter>
+        </activity>
+        <!-- Obrigatória: sem ela o app fecha ao abrir em celular com Chrome atual -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/endereco" />
         </activity>
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
         <activity
